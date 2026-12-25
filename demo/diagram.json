@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "author": "WIF3008 Group",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 18.9, "left": -13.38, "attrs": {} },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnObs",
+      "top": 35,
+      "left": 259.2,
+      "attrs": { "color": "red", "label": "Obstruction", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnCall",
+      "top": -109,
+      "left": 297.6,
+      "attrs": { "color": "blue", "label": "Floor call", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnT1",
+      "top": -215,
+      "left": 0,
+      "attrs": { "color": "green", "label": "1 Normal", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnT2",
+      "top": -215,
+      "left": 96,
+      "attrs": { "color": "yellow", "label": "2 Stress", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnT3",
+      "top": -215,
+      "left": 192,
+      "attrs": { "color": "white", "label": "3 FIFO", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btnT4",
+      "top": -215,
+      "left": 288,
+      "attrs": { "color": "black", "label": "4 Urgent", "bounce": "0" }
+    },
+    {
+      "type": "wokwi-servo",
+      "id": "door",
+      "top": 160.4,
+      "left": -352.4,
+      "rotate": 180,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledOpen",
+      "top": 82.8,
+      "left": -226.6,
+      "attrs": { "color": "green", "label": "Open" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledClosing",
+      "top": 44.4,
+      "left": -274.6,
+      "attrs": { "color": "red", "label": "Closing" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledAlert",
+      "top": 15.6,
+      "left": -236.2,
+      "attrs": { "color": "yellow", "label": "Obstruction" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledTrip",
+      "top": -13.2,
+      "left": -188.2,
+      "attrs": { "color": "blue", "label": "TripPlanner" }
+    },
+    { "type": "wokwi-logic-analyzer", "id": "logic", "top": 182.75, "left": 144, "attrs": {} }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "btnObs:1.l", "esp:4", "green", [] ],
+    [ "btnObs:2.l", "esp:GND.1", "black", [] ],
+    [ "btnCall:1.l", "esp:9", "blue", [] ],
+    [ "btnCall:2.l", "esp:GND.8", "black", [] ],
+    [ "btnT1:1.l", "esp:2", "green", [] ],
+    [ "btnT1:2.l", "esp:GND.8", "black", [] ],
+    [ "btnT2:1.l", "esp:8", "gold", [] ],
+    [ "btnT2:2.l", "esp:GND.8", "black", [] ],
+    [ "btnT3:1.l", "esp:18", "gray", [] ],
+    [ "btnT3:2.l", "esp:GND.8", "black", [] ],
+    [ "btnT4:1.l", "esp:19", "purple", [] ],
+    [ "btnT4:2.l", "esp:GND.8", "black", [] ],
+    [ "esp:5", "esp:6", "orange", [] ],
+    [ "door:PWM", "esp:7", "orange", [] ],
+    [ "door:V+", "esp:3V3.1", "red", [] ],
+    [ "door:GND", "esp:GND.2", "black", [] ],
+    [ "ledOpen:A", "esp:0", "green", [] ],
+    [ "ledOpen:C", "esp:GND.3", "black", [] ],
+    [ "ledClosing:A", "esp:1", "red", [] ],
+    [ "ledClosing:C", "esp:GND.4", "black", [] ],
+    [ "ledAlert:A", "esp:3", "yellow", [] ],
+    [ "ledAlert:C", "esp:GND.5", "black", [] ],
+    [ "ledTrip:A", "esp:10", "blue", [] ],
+    [ "ledTrip:C", "esp:GND.6", "black", [] ],
+    [ "logic:D0", "esp:10", "blue", [] ],
+    [ "logic:D1", "esp:6", "orange", [] ],
+    [ "logic:D2", "esp:3", "yellow", [] ],
+    [ "logic:D3", "esp:1", "red", [] ],
+    [ "logic:GND", "esp:GND.7", "black", [] ]
+  ],
+  "dependencies": {}
+}

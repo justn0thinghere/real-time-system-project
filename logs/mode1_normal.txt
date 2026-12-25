@@ -1,0 +1,1845 @@
+=== WIF3008 Elevator door control - FreeRTOS on ESP32-C3 ===
+Test mode 1: Part 2 normal test
+Link rule: URGENT-FIRST | TripPlanner work: 30 ms per job | DoorStatus work: 4 ms per job
+FreeRTOS tick rate: 1000 Hz (1 tick = 1000 us = 1.000 ms) | CPU: 160 MHz | calibration: 3091 loop passes per ms
+Link transmission: 10.000 ms per message | urgent deadline: 30 ms | test length: 10000 ms, plus 1000 ms for the last jobs to finish
+How to read the log:
+  - Every time is in milliseconds (ms) since time zero (T0), 500 ms after the board starts.
+  - "job N" is the Nth job of that task. "msg N" is message number N, the same from CREATED to HANDLED.
+  - start delay = start - release, response = finish - release, end-to-end = door motor done - event.
+
+         time  task         job/msg   what happened
+     0.018 ms  DoorStatus   job 1     STARTED    released at 0.000 ms, start delay 0.018 ms
+     4.312 ms  DoorStatus   msg 1     CREATED    ROUTINE status message, event at 4.299 ms
+     4.409 ms  Link         msg 1     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+     4.485 ms  DoorStatus   job 1     FINISHED   response 4.485 ms, deadline 50 ms: MET
+     4.558 ms  TripPlanner  job 1     STARTED    released at 0.000 ms, start delay 4.558 ms
+    14.540 ms  Link         msg 1     SENT       10.000 ms transmission finished
+    14.632 ms  DoorMotor    msg 1     HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+    15.127 ms  Obstruction  job 1     STARTED    detected at 15.032 ms, start delay 0.095 ms
+    15.163 ms  Obstruction  msg 2     CREATED    URGENT stop-door alert, obstruction detected at 15.032 ms
+    15.205 ms  Obstruction  job 1     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+    15.299 ms  Link         msg 2     SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+    15.373 ms  TripPlanner  job 1     WORKING    part 1 of 3 done (10 ms each), job still running
+    25.430 ms  Link         msg 2     SENT       10.000 ms transmission finished
+    25.516 ms  DoorMotor    msg 2     HANDLED    URGENT, end-to-end 10.484 ms, deadline 30 ms: MET, door action: none (door was not closing)
+    25.754 ms  TripPlanner  job 1     WORKING    part 2 of 3 done (10 ms each), job still running
+    35.772 ms  TripPlanner  job 1     WORKING    part 3 of 3 done (10 ms each), job still running
+    35.796 ms  TripPlanner  job 1     FINISHED   response 35.796 ms, deadline 100 ms: MET
+    50.015 ms  DoorStatus   job 2     STARTED    released at 50.000 ms, start delay 0.015 ms
+    54.309 ms  DoorStatus   msg 3     CREATED    ROUTINE status message, event at 54.296 ms
+    54.406 ms  Link         msg 3     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+    54.482 ms  DoorStatus   job 2     FINISHED   response 4.482 ms, deadline 50 ms: MET
+    64.537 ms  Link         msg 3     SENT       10.000 ms transmission finished
+    64.629 ms  DoorMotor    msg 3     HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   100.018 ms  DoorStatus   job 3     STARTED    released at 100.000 ms, start delay 0.018 ms
+   104.316 ms  DoorStatus   msg 4     CREATED    ROUTINE status message, event at 104.303 ms
+   104.413 ms  Link         msg 4     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   104.489 ms  DoorStatus   job 3     FINISHED   response 4.489 ms, deadline 50 ms: MET
+   104.562 ms  TripPlanner  job 2     STARTED    released at 100.000 ms, start delay 4.562 ms
+   114.544 ms  Link         msg 4     SENT       10.000 ms transmission finished
+   114.636 ms  DoorMotor    msg 4     HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   115.003 ms  TripPlanner  job 2     WORKING    part 1 of 3 done (10 ms each), job still running
+   125.021 ms  TripPlanner  job 2     WORKING    part 2 of 3 done (10 ms each), job still running
+   135.039 ms  TripPlanner  job 2     WORKING    part 3 of 3 done (10 ms each), job still running
+   135.063 ms  TripPlanner  job 2     FINISHED   response 35.063 ms, deadline 100 ms: MET
+   150.015 ms  DoorStatus   job 4     STARTED    released at 150.000 ms, start delay 0.015 ms
+   154.541 ms  DoorStatus   msg 5     CREATED    ROUTINE status message, event at 154.528 ms
+   154.637 ms  Link         msg 5     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   154.713 ms  DoorStatus   job 4     FINISHED   response 4.713 ms, deadline 50 ms: MET
+   164.768 ms  Link         msg 5     SENT       10.000 ms transmission finished
+   164.860 ms  DoorMotor    msg 5     HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   200.018 ms  DoorStatus   job 5     STARTED    released at 200.000 ms, start delay 0.018 ms
+   204.312 ms  DoorStatus   msg 6     CREATED    ROUTINE status message, event at 204.299 ms
+   204.409 ms  Link         msg 6     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   204.485 ms  DoorStatus   job 5     FINISHED   response 4.485 ms, deadline 50 ms: MET
+   204.558 ms  TripPlanner  job 3     STARTED    released at 200.000 ms, start delay 4.558 ms
+   214.540 ms  Link         msg 6     SENT       10.000 ms transmission finished
+   214.632 ms  DoorMotor    msg 6     HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   215.231 ms  TripPlanner  job 3     WORKING    part 1 of 3 done (10 ms each), job still running
+   225.429 ms  TripPlanner  job 3     WORKING    part 2 of 3 done (10 ms each), job still running
+   235.628 ms  TripPlanner  job 3     WORKING    part 3 of 3 done (10 ms each), job still running
+   235.652 ms  TripPlanner  job 3     FINISHED   response 35.652 ms, deadline 100 ms: MET
+   250.015 ms  DoorStatus   job 6     STARTED    released at 250.000 ms, start delay 0.015 ms
+   254.490 ms  DoorStatus   msg 7     CREATED    ROUTINE status message, event at 254.477 ms
+   254.586 ms  Link         msg 7     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   254.662 ms  DoorStatus   job 6     FINISHED   response 4.662 ms, deadline 50 ms: MET
+   264.717 ms  Link         msg 7     SENT       10.000 ms transmission finished
+   264.809 ms  DoorMotor    msg 7     HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   300.018 ms  DoorStatus   job 7     STARTED    released at 300.000 ms, start delay 0.018 ms
+   304.316 ms  DoorStatus   msg 8     CREATED    ROUTINE status message, event at 304.303 ms
+   304.413 ms  Link         msg 8     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   304.489 ms  DoorStatus   job 7     FINISHED   response 4.489 ms, deadline 50 ms: MET
+   304.562 ms  TripPlanner  job 4     STARTED    released at 300.000 ms, start delay 4.562 ms
+   314.544 ms  Link         msg 8     SENT       10.000 ms transmission finished
+   314.636 ms  DoorMotor    msg 8     HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   315.184 ms  TripPlanner  job 4     WORKING    part 1 of 3 done (10 ms each), job still running
+   325.433 ms  TripPlanner  job 4     WORKING    part 2 of 3 done (10 ms each), job still running
+   335.632 ms  TripPlanner  job 4     WORKING    part 3 of 3 done (10 ms each), job still running
+   335.656 ms  TripPlanner  job 4     FINISHED   response 35.656 ms, deadline 100 ms: MET
+   350.015 ms  DoorStatus   job 8     STARTED    released at 350.000 ms, start delay 0.015 ms
+   354.541 ms  DoorStatus   msg 9     CREATED    ROUTINE status message, event at 354.528 ms
+   354.637 ms  Link         msg 9     SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   354.713 ms  DoorStatus   job 8     FINISHED   response 4.713 ms, deadline 50 ms: MET
+   364.768 ms  Link         msg 9     SENT       10.000 ms transmission finished
+   364.860 ms  DoorMotor    msg 9     HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   400.018 ms  DoorStatus   job 9     STARTED    released at 400.000 ms, start delay 0.018 ms
+   404.312 ms  DoorStatus   msg 10    CREATED    ROUTINE status message, event at 404.299 ms
+   404.409 ms  Link         msg 10    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   404.485 ms  DoorStatus   job 9     FINISHED   response 4.485 ms, deadline 50 ms: MET
+   404.558 ms  TripPlanner  job 5     STARTED    released at 400.000 ms, start delay 4.558 ms
+   414.540 ms  Link         msg 10    SENT       10.000 ms transmission finished
+   414.632 ms  DoorMotor    msg 10    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   415.231 ms  TripPlanner  job 5     WORKING    part 1 of 3 done (10 ms each), job still running
+   425.429 ms  TripPlanner  job 5     WORKING    part 2 of 3 done (10 ms each), job still running
+   435.679 ms  TripPlanner  job 5     WORKING    part 3 of 3 done (10 ms each), job still running
+   435.703 ms  TripPlanner  job 5     FINISHED   response 35.703 ms, deadline 100 ms: MET
+   450.015 ms  DoorStatus   job 10    STARTED    released at 450.000 ms, start delay 0.015 ms
+   454.541 ms  DoorStatus   msg 11    CREATED    ROUTINE status message, event at 454.528 ms
+   454.637 ms  Link         msg 11    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   454.713 ms  DoorStatus   job 10    FINISHED   response 4.713 ms, deadline 50 ms: MET
+   464.768 ms  Link         msg 11    SENT       10.000 ms transmission finished
+   464.860 ms  DoorMotor    msg 11    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   500.018 ms  DoorStatus   job 11    STARTED    released at 500.000 ms, start delay 0.018 ms
+   504.316 ms  DoorStatus   msg 12    CREATED    ROUTINE status message, event at 504.303 ms
+   504.413 ms  Link         msg 12    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   504.489 ms  DoorStatus   job 11    FINISHED   response 4.489 ms, deadline 50 ms: MET
+   504.562 ms  TripPlanner  job 6     STARTED    released at 500.000 ms, start delay 4.562 ms
+   514.544 ms  Link         msg 12    SENT       10.000 ms transmission finished
+   514.636 ms  DoorMotor    msg 12    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   515.126 ms  Obstruction  job 2     STARTED    detected at 515.032 ms, start delay 0.094 ms
+   515.163 ms  Obstruction  msg 13    CREATED    URGENT stop-door alert, obstruction detected at 515.032 ms
+   515.205 ms  Obstruction  job 2     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+   515.298 ms  Link         msg 13    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+   515.608 ms  TripPlanner  job 6     WORKING    part 1 of 3 done (10 ms each), job still running
+   525.429 ms  Link         msg 13    SENT       10.000 ms transmission finished
+   525.515 ms  DoorMotor    msg 13    HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+   526.254 ms  TripPlanner  job 6     WORKING    part 2 of 3 done (10 ms each), job still running
+   536.401 ms  TripPlanner  job 6     WORKING    part 3 of 3 done (10 ms each), job still running
+   536.425 ms  TripPlanner  job 6     FINISHED   response 36.425 ms, deadline 100 ms: MET
+   550.015 ms  DoorStatus   job 12    STARTED    released at 550.000 ms, start delay 0.015 ms
+   554.541 ms  DoorStatus   msg 14    CREATED    ROUTINE status message, event at 554.528 ms
+   554.637 ms  Link         msg 14    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   554.713 ms  DoorStatus   job 12    FINISHED   response 4.713 ms, deadline 50 ms: MET
+   564.768 ms  Link         msg 14    SENT       10.000 ms transmission finished
+   564.860 ms  DoorMotor    msg 14    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   600.018 ms  DoorStatus   job 13    STARTED    released at 600.000 ms, start delay 0.018 ms
+   604.312 ms  DoorStatus   msg 15    CREATED    ROUTINE status message, event at 604.299 ms
+   604.409 ms  Link         msg 15    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   604.485 ms  DoorStatus   job 13    FINISHED   response 4.485 ms, deadline 50 ms: MET
+   604.558 ms  TripPlanner  job 7     STARTED    released at 600.000 ms, start delay 4.558 ms
+   614.540 ms  Link         msg 15    SENT       10.000 ms transmission finished
+   614.632 ms  DoorMotor    msg 15    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   615.231 ms  TripPlanner  job 7     WORKING    part 1 of 3 done (10 ms each), job still running
+   625.378 ms  TripPlanner  job 7     WORKING    part 2 of 3 done (10 ms each), job still running
+   635.628 ms  TripPlanner  job 7     WORKING    part 3 of 3 done (10 ms each), job still running
+   635.652 ms  TripPlanner  job 7     FINISHED   response 35.652 ms, deadline 100 ms: MET
+   650.015 ms  DoorStatus   job 14    STARTED    released at 650.000 ms, start delay 0.015 ms
+   654.545 ms  DoorStatus   msg 16    CREATED    ROUTINE status message, event at 654.533 ms
+   654.642 ms  Link         msg 16    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   654.718 ms  DoorStatus   job 14    FINISHED   response 4.718 ms, deadline 50 ms: MET
+   664.773 ms  Link         msg 16    SENT       10.000 ms transmission finished
+   664.865 ms  DoorMotor    msg 16    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   700.018 ms  DoorStatus   job 15    STARTED    released at 700.000 ms, start delay 0.018 ms
+   704.312 ms  DoorStatus   msg 17    CREATED    ROUTINE status message, event at 704.299 ms
+   704.409 ms  Link         msg 17    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   704.485 ms  DoorStatus   job 15    FINISHED   response 4.485 ms, deadline 50 ms: MET
+   704.558 ms  TripPlanner  job 8     STARTED    released at 700.000 ms, start delay 4.558 ms
+   714.540 ms  Link         msg 17    SENT       10.000 ms transmission finished
+   714.632 ms  DoorMotor    msg 17    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   715.192 ms  TripPlanner  job 8     WORKING    part 1 of 3 done (10 ms each), job still running
+   725.422 ms  TripPlanner  job 8     WORKING    part 2 of 3 done (10 ms each), job still running
+   735.672 ms  TripPlanner  job 8     WORKING    part 3 of 3 done (10 ms each), job still running
+   735.696 ms  TripPlanner  job 8     FINISHED   response 35.696 ms, deadline 100 ms: MET
+   750.016 ms  DoorStatus   job 16    STARTED    released at 750.000 ms, start delay 0.016 ms
+   754.542 ms  DoorStatus   msg 18    CREATED    ROUTINE status message, event at 754.529 ms
+   754.639 ms  Link         msg 18    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   754.715 ms  DoorStatus   job 16    FINISHED   response 4.715 ms, deadline 50 ms: MET
+   764.772 ms  Link         msg 18    SENT       10.000 ms transmission finished
+   764.864 ms  DoorMotor    msg 18    HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+   800.020 ms  DoorStatus   job 17    STARTED    released at 800.000 ms, start delay 0.020 ms
+   804.314 ms  DoorStatus   msg 19    CREATED    ROUTINE status message, event at 804.301 ms
+   804.411 ms  Link         msg 19    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   804.487 ms  DoorStatus   job 17    FINISHED   response 4.487 ms, deadline 50 ms: MET
+   804.560 ms  TripPlanner  job 9     STARTED    released at 800.000 ms, start delay 4.560 ms
+   814.542 ms  Link         msg 19    SENT       10.000 ms transmission finished
+   814.634 ms  DoorMotor    msg 19    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+   815.233 ms  TripPlanner  job 9     WORKING    part 1 of 3 done (10 ms each), job still running
+   825.431 ms  TripPlanner  job 9     WORKING    part 2 of 3 done (10 ms each), job still running
+   835.630 ms  TripPlanner  job 9     WORKING    part 3 of 3 done (10 ms each), job still running
+   835.654 ms  TripPlanner  job 9     FINISHED   response 35.654 ms, deadline 100 ms: MET
+   850.016 ms  DoorStatus   job 18    STARTED    released at 850.000 ms, start delay 0.016 ms
+   854.542 ms  DoorStatus   msg 20    CREATED    ROUTINE status message, event at 854.529 ms
+   854.638 ms  Link         msg 20    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   854.714 ms  DoorStatus   job 18    FINISHED   response 4.714 ms, deadline 50 ms: MET
+   864.769 ms  Link         msg 20    SENT       10.000 ms transmission finished
+   864.861 ms  DoorMotor    msg 20    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   900.019 ms  DoorStatus   job 19    STARTED    released at 900.000 ms, start delay 0.019 ms
+   904.313 ms  DoorStatus   msg 21    CREATED    ROUTINE status message, event at 904.300 ms
+   904.409 ms  Link         msg 21    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   904.485 ms  DoorStatus   job 19    FINISHED   response 4.485 ms, deadline 50 ms: MET
+   904.559 ms  TripPlanner  job 10    STARTED    released at 900.000 ms, start delay 4.559 ms
+   914.540 ms  Link         msg 21    SENT       10.000 ms transmission finished
+   914.632 ms  DoorMotor    msg 21    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+   915.181 ms  TripPlanner  job 10    WORKING    part 1 of 3 done (10 ms each), job still running
+   925.379 ms  TripPlanner  job 10    WORKING    part 2 of 3 done (10 ms each), job still running
+   935.629 ms  TripPlanner  job 10    WORKING    part 3 of 3 done (10 ms each), job still running
+   935.653 ms  TripPlanner  job 10    FINISHED   response 35.653 ms, deadline 100 ms: MET
+   950.016 ms  DoorStatus   job 20    STARTED    released at 950.000 ms, start delay 0.016 ms
+   954.543 ms  DoorStatus   msg 22    CREATED    ROUTINE status message, event at 954.530 ms
+   954.639 ms  Link         msg 22    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+   954.715 ms  DoorStatus   job 20    FINISHED   response 4.715 ms, deadline 50 ms: MET
+   964.770 ms  Link         msg 22    SENT       10.000 ms transmission finished
+   964.862 ms  DoorMotor    msg 22    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1000.018 ms  DoorStatus   job 21    STARTED    released at 1000.000 ms, start delay 0.018 ms
+  1004.312 ms  DoorStatus   msg 23    CREATED    ROUTINE status message, event at 1004.299 ms
+  1004.409 ms  Link         msg 23    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1004.485 ms  DoorStatus   job 21    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  1004.558 ms  TripPlanner  job 11    STARTED    released at 1000.000 ms, start delay 4.558 ms
+  1014.540 ms  Link         msg 23    SENT       10.000 ms transmission finished
+  1014.632 ms  DoorMotor    msg 23    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1015.126 ms  Obstruction  job 3     STARTED    detected at 1015.032 ms, start delay 0.094 ms
+  1015.163 ms  Obstruction  msg 24    CREATED    URGENT stop-door alert, obstruction detected at 1015.032 ms
+  1015.205 ms  Obstruction  job 3     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  1015.298 ms  Link         msg 24    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  1015.608 ms  TripPlanner  job 11    WORKING    part 1 of 3 done (10 ms each), job still running
+  1025.429 ms  Link         msg 24    SENT       10.000 ms transmission finished
+  1025.754 ms  DoorMotor    msg 24    HANDLED    URGENT, end-to-end 10.722 ms, deadline 30 ms: MET, door action: door stopped and reopened
+  1026.524 ms  TripPlanner  job 11    WORKING    part 2 of 3 done (10 ms each), job still running
+  1036.753 ms  TripPlanner  job 11    WORKING    part 3 of 3 done (10 ms each), job still running
+  1036.777 ms  TripPlanner  job 11    FINISHED   response 36.777 ms, deadline 100 ms: MET
+  1050.017 ms  DoorStatus   job 22    STARTED    released at 1050.000 ms, start delay 0.017 ms
+  1054.549 ms  DoorStatus   msg 25    CREATED    ROUTINE status message, event at 1054.537 ms
+  1054.646 ms  Link         msg 25    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1054.722 ms  DoorStatus   job 22    FINISHED   response 4.722 ms, deadline 50 ms: MET
+  1064.779 ms  Link         msg 25    SENT       10.000 ms transmission finished
+  1064.871 ms  DoorMotor    msg 25    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  1100.019 ms  DoorStatus   job 23    STARTED    released at 1100.000 ms, start delay 0.019 ms
+  1104.314 ms  DoorStatus   msg 26    CREATED    ROUTINE status message, event at 1104.301 ms
+  1104.410 ms  Link         msg 26    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1104.486 ms  DoorStatus   job 23    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  1104.559 ms  TripPlanner  job 12    STARTED    released at 1100.000 ms, start delay 4.559 ms
+  1114.541 ms  Link         msg 26    SENT       10.000 ms transmission finished
+  1114.633 ms  DoorMotor    msg 26    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1115.212 ms  TripPlanner  job 12    WORKING    part 1 of 3 done (10 ms each), job still running
+  1125.492 ms  TripPlanner  job 12    WORKING    part 2 of 3 done (10 ms each), job still running
+  1135.772 ms  TripPlanner  job 12    WORKING    part 3 of 3 done (10 ms each), job still running
+  1135.796 ms  TripPlanner  job 12    FINISHED   response 35.796 ms, deadline 100 ms: MET
+  1150.015 ms  DoorStatus   job 24    STARTED    released at 1150.000 ms, start delay 0.015 ms
+  1154.541 ms  DoorStatus   msg 27    CREATED    ROUTINE status message, event at 1154.528 ms
+  1154.637 ms  Link         msg 27    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1154.714 ms  DoorStatus   job 24    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  1164.771 ms  Link         msg 27    SENT       10.000 ms transmission finished
+  1164.863 ms  DoorMotor    msg 27    HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  1200.018 ms  DoorStatus   job 25    STARTED    released at 1200.000 ms, start delay 0.018 ms
+  1204.312 ms  DoorStatus   msg 28    CREATED    ROUTINE status message, event at 1204.299 ms
+  1204.409 ms  Link         msg 28    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1204.485 ms  DoorStatus   job 25    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  1204.558 ms  TripPlanner  job 13    STARTED    released at 1200.000 ms, start delay 4.558 ms
+  1214.540 ms  Link         msg 28    SENT       10.000 ms transmission finished
+  1214.632 ms  DoorMotor    msg 28    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1215.243 ms  TripPlanner  job 13    WORKING    part 1 of 3 done (10 ms each), job still running
+  1225.504 ms  TripPlanner  job 13    WORKING    part 2 of 3 done (10 ms each), job still running
+  1235.733 ms  TripPlanner  job 13    WORKING    part 3 of 3 done (10 ms each), job still running
+  1235.757 ms  TripPlanner  job 13    FINISHED   response 35.757 ms, deadline 100 ms: MET
+  1250.015 ms  DoorStatus   job 26    STARTED    released at 1250.000 ms, start delay 0.015 ms
+  1254.490 ms  DoorStatus   msg 29    CREATED    ROUTINE status message, event at 1254.477 ms
+  1254.586 ms  Link         msg 29    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1254.663 ms  DoorStatus   job 26    FINISHED   response 4.663 ms, deadline 50 ms: MET
+  1264.718 ms  Link         msg 29    SENT       10.000 ms transmission finished
+  1264.810 ms  DoorMotor    msg 29    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1300.019 ms  DoorStatus   job 27    STARTED    released at 1300.000 ms, start delay 0.019 ms
+  1304.313 ms  DoorStatus   msg 30    CREATED    ROUTINE status message, event at 1304.301 ms
+  1304.410 ms  Link         msg 30    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1304.486 ms  DoorStatus   job 27    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  1304.559 ms  TripPlanner  job 14    STARTED    released at 1300.000 ms, start delay 4.559 ms
+  1314.541 ms  Link         msg 30    SENT       10.000 ms transmission finished
+  1314.633 ms  DoorMotor    msg 30    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1315.181 ms  TripPlanner  job 14    WORKING    part 1 of 3 done (10 ms each), job still running
+  1325.431 ms  TripPlanner  job 14    WORKING    part 2 of 3 done (10 ms each), job still running
+  1335.711 ms  TripPlanner  job 14    WORKING    part 3 of 3 done (10 ms each), job still running
+  1335.735 ms  TripPlanner  job 14    FINISHED   response 35.735 ms, deadline 100 ms: MET
+  1350.016 ms  DoorStatus   job 28    STARTED    released at 1350.000 ms, start delay 0.016 ms
+  1354.542 ms  DoorStatus   msg 31    CREATED    ROUTINE status message, event at 1354.529 ms
+  1354.638 ms  Link         msg 31    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1354.714 ms  DoorStatus   job 28    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  1364.769 ms  Link         msg 31    SENT       10.000 ms transmission finished
+  1364.861 ms  DoorMotor    msg 31    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1400.018 ms  DoorStatus   job 29    STARTED    released at 1400.000 ms, start delay 0.018 ms
+  1404.312 ms  DoorStatus   msg 32    CREATED    ROUTINE status message, event at 1404.299 ms
+  1404.409 ms  Link         msg 32    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1404.485 ms  DoorStatus   job 29    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  1404.558 ms  TripPlanner  job 15    STARTED    released at 1400.000 ms, start delay 4.558 ms
+  1414.540 ms  Link         msg 32    SENT       10.000 ms transmission finished
+  1414.632 ms  DoorMotor    msg 32    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1415.231 ms  TripPlanner  job 15    WORKING    part 1 of 3 done (10 ms each), job still running
+  1425.511 ms  TripPlanner  job 15    WORKING    part 2 of 3 done (10 ms each), job still running
+  1435.722 ms  TripPlanner  job 15    WORKING    part 3 of 3 done (10 ms each), job still running
+  1435.746 ms  TripPlanner  job 15    FINISHED   response 35.746 ms, deadline 100 ms: MET
+  1450.016 ms  DoorStatus   job 30    STARTED    released at 1450.000 ms, start delay 0.016 ms
+  1454.440 ms  DoorStatus   msg 33    CREATED    ROUTINE status message, event at 1454.427 ms
+  1454.536 ms  Link         msg 33    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1454.612 ms  DoorStatus   job 30    FINISHED   response 4.612 ms, deadline 50 ms: MET
+  1464.669 ms  Link         msg 33    SENT       10.000 ms transmission finished
+  1464.761 ms  DoorMotor    msg 33    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  1500.021 ms  DoorStatus   job 31    STARTED    released at 1500.000 ms, start delay 0.021 ms
+  1504.315 ms  DoorStatus   msg 34    CREATED    ROUTINE status message, event at 1504.302 ms
+  1504.411 ms  Link         msg 34    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1504.488 ms  DoorStatus   job 31    FINISHED   response 4.488 ms, deadline 50 ms: MET
+  1504.561 ms  TripPlanner  job 16    STARTED    released at 1500.000 ms, start delay 4.561 ms
+  1514.543 ms  Link         msg 34    SENT       10.000 ms transmission finished
+  1514.635 ms  DoorMotor    msg 34    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1515.126 ms  Obstruction  job 4     STARTED    detected at 1515.032 ms, start delay 0.094 ms
+  1515.163 ms  Obstruction  msg 35    CREATED    URGENT stop-door alert, obstruction detected at 1515.032 ms
+  1515.205 ms  Obstruction  job 4     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  1515.298 ms  Link         msg 35    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  1515.606 ms  TripPlanner  job 16    WORKING    part 1 of 3 done (10 ms each), job still running
+  1525.429 ms  Link         msg 35    SENT       10.000 ms transmission finished
+  1525.515 ms  DoorMotor    msg 35    HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  1526.253 ms  TripPlanner  job 16    WORKING    part 2 of 3 done (10 ms each), job still running
+  1536.502 ms  TripPlanner  job 16    WORKING    part 3 of 3 done (10 ms each), job still running
+  1536.526 ms  TripPlanner  job 16    FINISHED   response 36.526 ms, deadline 100 ms: MET
+  1550.015 ms  DoorStatus   job 32    STARTED    released at 1550.000 ms, start delay 0.015 ms
+  1554.545 ms  DoorStatus   msg 36    CREATED    ROUTINE status message, event at 1554.532 ms
+  1554.642 ms  Link         msg 36    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1554.718 ms  DoorStatus   job 32    FINISHED   response 4.718 ms, deadline 50 ms: MET
+  1564.773 ms  Link         msg 36    SENT       10.000 ms transmission finished
+  1564.865 ms  DoorMotor    msg 36    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1600.019 ms  DoorStatus   job 33    STARTED    released at 1600.000 ms, start delay 0.019 ms
+  1604.314 ms  DoorStatus   msg 37    CREATED    ROUTINE status message, event at 1604.301 ms
+  1604.410 ms  Link         msg 37    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1604.486 ms  DoorStatus   job 33    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  1604.560 ms  TripPlanner  job 17    STARTED    released at 1600.000 ms, start delay 4.560 ms
+  1614.541 ms  Link         msg 37    SENT       10.000 ms transmission finished
+  1614.633 ms  DoorMotor    msg 37    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1615.263 ms  TripPlanner  job 17    WORKING    part 1 of 3 done (10 ms each), job still running
+  1625.513 ms  TripPlanner  job 17    WORKING    part 2 of 3 done (10 ms each), job still running
+  1635.711 ms  TripPlanner  job 17    WORKING    part 3 of 3 done (10 ms each), job still running
+  1635.735 ms  TripPlanner  job 17    FINISHED   response 35.735 ms, deadline 100 ms: MET
+  1650.016 ms  DoorStatus   job 34    STARTED    released at 1650.000 ms, start delay 0.016 ms
+  1654.542 ms  DoorStatus   msg 38    CREATED    ROUTINE status message, event at 1654.529 ms
+  1654.638 ms  Link         msg 38    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1654.714 ms  DoorStatus   job 34    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  1664.769 ms  Link         msg 38    SENT       10.000 ms transmission finished
+  1664.861 ms  DoorMotor    msg 38    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1700.018 ms  DoorStatus   job 35    STARTED    released at 1700.000 ms, start delay 0.018 ms
+  1704.312 ms  DoorStatus   msg 39    CREATED    ROUTINE status message, event at 1704.299 ms
+  1704.409 ms  Link         msg 39    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1704.485 ms  DoorStatus   job 35    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  1704.558 ms  TripPlanner  job 18    STARTED    released at 1700.000 ms, start delay 4.558 ms
+  1714.540 ms  Link         msg 39    SENT       10.000 ms transmission finished
+  1714.632 ms  DoorMotor    msg 39    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1715.262 ms  TripPlanner  job 18    WORKING    part 1 of 3 done (10 ms each), job still running
+  1725.511 ms  TripPlanner  job 18    WORKING    part 2 of 3 done (10 ms each), job still running
+  1735.761 ms  TripPlanner  job 18    WORKING    part 3 of 3 done (10 ms each), job still running
+  1735.785 ms  TripPlanner  job 18    FINISHED   response 35.785 ms, deadline 100 ms: MET
+  1750.018 ms  DoorStatus   job 36    STARTED    released at 1750.000 ms, start delay 0.018 ms
+  1754.544 ms  DoorStatus   msg 40    CREATED    ROUTINE status message, event at 1754.531 ms
+  1754.641 ms  Link         msg 40    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1754.717 ms  DoorStatus   job 36    FINISHED   response 4.717 ms, deadline 50 ms: MET
+  1764.772 ms  Link         msg 40    SENT       10.000 ms transmission finished
+  1764.864 ms  DoorMotor    msg 40    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  1800.019 ms  DoorStatus   job 37    STARTED    released at 1800.000 ms, start delay 0.019 ms
+  1804.313 ms  DoorStatus   msg 41    CREATED    ROUTINE status message, event at 1804.301 ms
+  1804.410 ms  Link         msg 41    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1804.486 ms  DoorStatus   job 37    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  1804.559 ms  TripPlanner  job 19    STARTED    released at 1800.000 ms, start delay 4.559 ms
+  1814.541 ms  Link         msg 41    SENT       10.000 ms transmission finished
+  1814.633 ms  DoorMotor    msg 41    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1815.213 ms  TripPlanner  job 19    WORKING    part 1 of 3 done (10 ms each), job still running
+  1825.412 ms  TripPlanner  job 19    WORKING    part 2 of 3 done (10 ms each), job still running
+  1835.692 ms  TripPlanner  job 19    WORKING    part 3 of 3 done (10 ms each), job still running
+  1835.716 ms  TripPlanner  job 19    FINISHED   response 35.716 ms, deadline 100 ms: MET
+  1850.016 ms  DoorStatus   job 38    STARTED    released at 1850.000 ms, start delay 0.016 ms
+  1854.491 ms  DoorStatus   msg 42    CREATED    ROUTINE status message, event at 1854.478 ms
+  1854.588 ms  Link         msg 42    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1854.664 ms  DoorStatus   job 38    FINISHED   response 4.664 ms, deadline 50 ms: MET
+  1864.721 ms  Link         msg 42    SENT       10.000 ms transmission finished
+  1864.813 ms  DoorMotor    msg 42    HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  1900.021 ms  DoorStatus   job 39    STARTED    released at 1900.000 ms, start delay 0.021 ms
+  1904.315 ms  DoorStatus   msg 43    CREATED    ROUTINE status message, event at 1904.302 ms
+  1904.411 ms  Link         msg 43    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1904.487 ms  DoorStatus   job 39    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  1904.561 ms  TripPlanner  job 20    STARTED    released at 1900.000 ms, start delay 4.561 ms
+  1914.542 ms  Link         msg 43    SENT       10.000 ms transmission finished
+  1914.634 ms  DoorMotor    msg 43    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  1915.213 ms  TripPlanner  job 20    WORKING    part 1 of 3 done (10 ms each), job still running
+  1925.493 ms  TripPlanner  job 20    WORKING    part 2 of 3 done (10 ms each), job still running
+  1935.774 ms  TripPlanner  job 20    WORKING    part 3 of 3 done (10 ms each), job still running
+  1935.798 ms  TripPlanner  job 20    FINISHED   response 35.798 ms, deadline 100 ms: MET
+  1950.015 ms  DoorStatus   job 40    STARTED    released at 1950.000 ms, start delay 0.015 ms
+  1954.541 ms  DoorStatus   msg 44    CREATED    ROUTINE status message, event at 1954.528 ms
+  1954.638 ms  Link         msg 44    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  1954.714 ms  DoorStatus   job 40    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  1964.772 ms  Link         msg 44    SENT       10.000 ms transmission finished
+  1964.864 ms  DoorMotor    msg 44    HANDLED    ROUTINE, end-to-end 10.336 ms, deadline 100 ms: MET, door action: status light updated
+  2000.018 ms  DoorStatus   job 41    STARTED    released at 2000.000 ms, start delay 0.018 ms
+  2004.312 ms  DoorStatus   msg 45    CREATED    ROUTINE status message, event at 2004.299 ms
+  2004.409 ms  Link         msg 45    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2004.485 ms  DoorStatus   job 41    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  2004.558 ms  TripPlanner  job 21    STARTED    released at 2000.000 ms, start delay 4.558 ms
+  2014.540 ms  Link         msg 45    SENT       10.000 ms transmission finished
+  2014.632 ms  DoorMotor    msg 45    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2015.126 ms  Obstruction  job 5     STARTED    detected at 2015.032 ms, start delay 0.094 ms
+  2015.163 ms  Obstruction  msg 46    CREATED    URGENT stop-door alert, obstruction detected at 2015.032 ms
+  2015.205 ms  Obstruction  job 5     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  2015.298 ms  Link         msg 46    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  2015.604 ms  TripPlanner  job 21    WORKING    part 1 of 3 done (10 ms each), job still running
+  2025.429 ms  Link         msg 46    SENT       10.000 ms transmission finished
+  2025.515 ms  DoorMotor    msg 46    HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  2026.281 ms  TripPlanner  job 21    WORKING    part 2 of 3 done (10 ms each), job still running
+  2036.510 ms  TripPlanner  job 21    WORKING    part 3 of 3 done (10 ms each), job still running
+  2036.534 ms  TripPlanner  job 21    FINISHED   response 36.534 ms, deadline 100 ms: MET
+  2050.016 ms  DoorStatus   job 42    STARTED    released at 2050.000 ms, start delay 0.016 ms
+  2054.491 ms  DoorStatus   msg 47    CREATED    ROUTINE status message, event at 2054.479 ms
+  2054.588 ms  Link         msg 47    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2054.664 ms  DoorStatus   job 42    FINISHED   response 4.664 ms, deadline 50 ms: MET
+  2064.719 ms  Link         msg 47    SENT       10.000 ms transmission finished
+  2064.811 ms  DoorMotor    msg 47    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2100.019 ms  DoorStatus   job 43    STARTED    released at 2100.000 ms, start delay 0.019 ms
+  2104.313 ms  DoorStatus   msg 48    CREATED    ROUTINE status message, event at 2104.300 ms
+  2104.410 ms  Link         msg 48    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2104.486 ms  DoorStatus   job 43    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  2104.559 ms  TripPlanner  job 22    STARTED    released at 2100.000 ms, start delay 4.559 ms
+  2114.541 ms  Link         msg 48    SENT       10.000 ms transmission finished
+  2114.633 ms  DoorMotor    msg 48    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2115.212 ms  TripPlanner  job 22    WORKING    part 1 of 3 done (10 ms each), job still running
+  2125.461 ms  TripPlanner  job 22    WORKING    part 2 of 3 done (10 ms each), job still running
+  2135.711 ms  TripPlanner  job 22    WORKING    part 3 of 3 done (10 ms each), job still running
+  2135.735 ms  TripPlanner  job 22    FINISHED   response 35.735 ms, deadline 100 ms: MET
+  2150.017 ms  DoorStatus   job 44    STARTED    released at 2150.000 ms, start delay 0.017 ms
+  2154.543 ms  DoorStatus   msg 49    CREATED    ROUTINE status message, event at 2154.530 ms
+  2154.640 ms  Link         msg 49    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2154.716 ms  DoorStatus   job 44    FINISHED   response 4.716 ms, deadline 50 ms: MET
+  2164.771 ms  Link         msg 49    SENT       10.000 ms transmission finished
+  2164.863 ms  DoorMotor    msg 49    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2200.018 ms  DoorStatus   job 45    STARTED    released at 2200.000 ms, start delay 0.018 ms
+  2204.312 ms  DoorStatus   msg 50    CREATED    ROUTINE status message, event at 2204.299 ms
+  2204.409 ms  Link         msg 50    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2204.485 ms  DoorStatus   job 45    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  2204.558 ms  TripPlanner  job 23    STARTED    released at 2200.000 ms, start delay 4.558 ms
+  2214.540 ms  Link         msg 50    SENT       10.000 ms transmission finished
+  2214.632 ms  DoorMotor    msg 50    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2215.262 ms  TripPlanner  job 23    WORKING    part 1 of 3 done (10 ms each), job still running
+  2225.511 ms  TripPlanner  job 23    WORKING    part 2 of 3 done (10 ms each), job still running
+  2235.710 ms  TripPlanner  job 23    WORKING    part 3 of 3 done (10 ms each), job still running
+  2235.734 ms  TripPlanner  job 23    FINISHED   response 35.734 ms, deadline 100 ms: MET
+  2250.015 ms  DoorStatus   job 46    STARTED    released at 2250.000 ms, start delay 0.015 ms
+  2254.526 ms  DoorStatus   msg 51    CREATED    ROUTINE status message, event at 2254.513 ms
+  2254.622 ms  Link         msg 51    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2254.699 ms  DoorStatus   job 46    FINISHED   response 4.699 ms, deadline 50 ms: MET
+  2264.754 ms  Link         msg 51    SENT       10.000 ms transmission finished
+  2264.846 ms  DoorMotor    msg 51    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2300.019 ms  DoorStatus   job 47    STARTED    released at 2300.000 ms, start delay 0.019 ms
+  2304.313 ms  DoorStatus   msg 52    CREATED    ROUTINE status message, event at 2304.300 ms
+  2304.409 ms  Link         msg 52    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2304.485 ms  DoorStatus   job 47    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  2304.558 ms  TripPlanner  job 24    STARTED    released at 2300.000 ms, start delay 4.558 ms
+  2314.540 ms  Link         msg 52    SENT       10.000 ms transmission finished
+  2314.632 ms  DoorMotor    msg 52    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2315.232 ms  TripPlanner  job 24    WORKING    part 1 of 3 done (10 ms each), job still running
+  2325.461 ms  TripPlanner  job 24    WORKING    part 2 of 3 done (10 ms each), job still running
+  2335.741 ms  TripPlanner  job 24    WORKING    part 3 of 3 done (10 ms each), job still running
+  2335.765 ms  TripPlanner  job 24    FINISHED   response 35.765 ms, deadline 100 ms: MET
+  2350.015 ms  DoorStatus   job 48    STARTED    released at 2350.000 ms, start delay 0.015 ms
+  2354.541 ms  DoorStatus   msg 53    CREATED    ROUTINE status message, event at 2354.528 ms
+  2354.638 ms  Link         msg 53    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2354.714 ms  DoorStatus   job 48    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  2364.772 ms  Link         msg 53    SENT       10.000 ms transmission finished
+  2364.864 ms  DoorMotor    msg 53    HANDLED    ROUTINE, end-to-end 10.336 ms, deadline 100 ms: MET, door action: status light updated
+  2400.019 ms  DoorStatus   job 49    STARTED    released at 2400.000 ms, start delay 0.019 ms
+  2404.313 ms  DoorStatus   msg 54    CREATED    ROUTINE status message, event at 2404.300 ms
+  2404.410 ms  Link         msg 54    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2404.486 ms  DoorStatus   job 49    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  2404.559 ms  TripPlanner  job 25    STARTED    released at 2400.000 ms, start delay 4.559 ms
+  2414.541 ms  Link         msg 54    SENT       10.000 ms transmission finished
+  2414.633 ms  DoorMotor    msg 54    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2415.263 ms  TripPlanner  job 25    WORKING    part 1 of 3 done (10 ms each), job still running
+  2425.543 ms  TripPlanner  job 25    WORKING    part 2 of 3 done (10 ms each), job still running
+  2435.741 ms  TripPlanner  job 25    WORKING    part 3 of 3 done (10 ms each), job still running
+  2435.765 ms  TripPlanner  job 25    FINISHED   response 35.765 ms, deadline 100 ms: MET
+  2450.017 ms  DoorStatus   job 50    STARTED    released at 2450.000 ms, start delay 0.017 ms
+  2454.543 ms  DoorStatus   msg 55    CREATED    ROUTINE status message, event at 2454.530 ms
+  2454.640 ms  Link         msg 55    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2454.716 ms  DoorStatus   job 50    FINISHED   response 4.716 ms, deadline 50 ms: MET
+  2464.772 ms  Link         msg 55    SENT       10.000 ms transmission finished
+  2464.864 ms  DoorMotor    msg 55    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  2500.019 ms  DoorStatus   job 51    STARTED    released at 2500.000 ms, start delay 0.019 ms
+  2504.313 ms  DoorStatus   msg 56    CREATED    ROUTINE status message, event at 2504.301 ms
+  2504.410 ms  Link         msg 56    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2504.486 ms  DoorStatus   job 51    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  2504.559 ms  TripPlanner  job 26    STARTED    released at 2500.000 ms, start delay 4.559 ms
+  2514.541 ms  Link         msg 56    SENT       10.000 ms transmission finished
+  2514.633 ms  DoorMotor    msg 56    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2515.126 ms  Obstruction  job 6     STARTED    detected at 2515.032 ms, start delay 0.094 ms
+  2515.163 ms  Obstruction  msg 57    CREATED    URGENT stop-door alert, obstruction detected at 2515.032 ms
+  2515.205 ms  Obstruction  job 6     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  2515.298 ms  Link         msg 57    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  2515.636 ms  TripPlanner  job 26    WORKING    part 1 of 3 done (10 ms each), job still running
+  2525.429 ms  Link         msg 57    SENT       10.000 ms transmission finished
+  2525.754 ms  DoorMotor    msg 57    HANDLED    URGENT, end-to-end 10.722 ms, deadline 30 ms: MET, door action: door stopped and reopened
+  2526.500 ms  TripPlanner  job 26    WORKING    part 2 of 3 done (10 ms each), job still running
+  2536.781 ms  TripPlanner  job 26    WORKING    part 3 of 3 done (10 ms each), job still running
+  2536.805 ms  TripPlanner  job 26    FINISHED   response 36.805 ms, deadline 100 ms: MET
+  2550.017 ms  DoorStatus   job 52    STARTED    released at 2550.000 ms, start delay 0.017 ms
+  2554.492 ms  DoorStatus   msg 58    CREATED    ROUTINE status message, event at 2554.479 ms
+  2554.589 ms  Link         msg 58    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2554.665 ms  DoorStatus   job 52    FINISHED   response 4.665 ms, deadline 50 ms: MET
+  2564.721 ms  Link         msg 58    SENT       10.000 ms transmission finished
+  2564.813 ms  DoorMotor    msg 58    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  2600.018 ms  DoorStatus   job 53    STARTED    released at 2600.000 ms, start delay 0.018 ms
+  2604.312 ms  DoorStatus   msg 59    CREATED    ROUTINE status message, event at 2604.300 ms
+  2604.409 ms  Link         msg 59    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2604.485 ms  DoorStatus   job 53    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  2604.558 ms  TripPlanner  job 27    STARTED    released at 2600.000 ms, start delay 4.558 ms
+  2614.540 ms  Link         msg 59    SENT       10.000 ms transmission finished
+  2614.632 ms  DoorMotor    msg 59    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2615.212 ms  TripPlanner  job 27    WORKING    part 1 of 3 done (10 ms each), job still running
+  2625.462 ms  TripPlanner  job 27    WORKING    part 2 of 3 done (10 ms each), job still running
+  2635.742 ms  TripPlanner  job 27    WORKING    part 3 of 3 done (10 ms each), job still running
+  2635.766 ms  TripPlanner  job 27    FINISHED   response 35.766 ms, deadline 100 ms: MET
+  2650.016 ms  DoorStatus   job 54    STARTED    released at 2650.000 ms, start delay 0.016 ms
+  2654.543 ms  DoorStatus   msg 60    CREATED    ROUTINE status message, event at 2654.530 ms
+  2654.639 ms  Link         msg 60    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2654.715 ms  DoorStatus   job 54    FINISHED   response 4.715 ms, deadline 50 ms: MET
+  2664.770 ms  Link         msg 60    SENT       10.000 ms transmission finished
+  2664.862 ms  DoorMotor    msg 60    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2700.020 ms  DoorStatus   job 55    STARTED    released at 2700.000 ms, start delay 0.020 ms
+  2704.314 ms  DoorStatus   msg 61    CREATED    ROUTINE status message, event at 2704.301 ms
+  2704.411 ms  Link         msg 61    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2704.487 ms  DoorStatus   job 55    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  2704.560 ms  TripPlanner  job 28    STARTED    released at 2700.000 ms, start delay 4.560 ms
+  2714.542 ms  Link         msg 61    SENT       10.000 ms transmission finished
+  2714.634 ms  DoorMotor    msg 61    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  2715.264 ms  TripPlanner  job 28    WORKING    part 1 of 3 done (10 ms each), job still running
+  2725.544 ms  TripPlanner  job 28    WORKING    part 2 of 3 done (10 ms each), job still running
+  2735.742 ms  TripPlanner  job 28    WORKING    part 3 of 3 done (10 ms each), job still running
+  2735.766 ms  TripPlanner  job 28    FINISHED   response 35.766 ms, deadline 100 ms: MET
+  2750.015 ms  DoorStatus   job 56    STARTED    released at 2750.000 ms, start delay 0.015 ms
+  2754.548 ms  DoorStatus   msg 62    CREATED    ROUTINE status message, event at 2754.535 ms
+  2754.644 ms  Link         msg 62    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2754.720 ms  DoorStatus   job 56    FINISHED   response 4.720 ms, deadline 50 ms: MET
+  2764.777 ms  Link         msg 62    SENT       10.000 ms transmission finished
+  2764.869 ms  DoorMotor    msg 62    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  2800.018 ms  DoorStatus   job 57    STARTED    released at 2800.000 ms, start delay 0.018 ms
+  2804.313 ms  DoorStatus   msg 63    CREATED    ROUTINE status message, event at 2804.300 ms
+  2804.409 ms  Link         msg 63    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2804.485 ms  DoorStatus   job 57    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  2804.559 ms  TripPlanner  job 29    STARTED    released at 2800.000 ms, start delay 4.559 ms
+  2814.540 ms  Link         msg 63    SENT       10.000 ms transmission finished
+  2814.632 ms  DoorMotor    msg 63    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2815.211 ms  TripPlanner  job 29    WORKING    part 1 of 3 done (10 ms each), job still running
+  2825.491 ms  TripPlanner  job 29    WORKING    part 2 of 3 done (10 ms each), job still running
+  2835.771 ms  TripPlanner  job 29    WORKING    part 3 of 3 done (10 ms each), job still running
+  2835.795 ms  TripPlanner  job 29    FINISHED   response 35.795 ms, deadline 100 ms: MET
+  2850.015 ms  DoorStatus   job 58    STARTED    released at 2850.000 ms, start delay 0.015 ms
+  2854.541 ms  DoorStatus   msg 64    CREATED    ROUTINE status message, event at 2854.528 ms
+  2854.637 ms  Link         msg 64    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2854.714 ms  DoorStatus   job 58    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  2864.770 ms  Link         msg 64    SENT       10.000 ms transmission finished
+  2864.862 ms  DoorMotor    msg 64    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  2900.020 ms  DoorStatus   job 59    STARTED    released at 2900.000 ms, start delay 0.020 ms
+  2904.314 ms  DoorStatus   msg 65    CREATED    ROUTINE status message, event at 2904.302 ms
+  2904.411 ms  Link         msg 65    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2904.487 ms  DoorStatus   job 59    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  2904.560 ms  TripPlanner  job 30    STARTED    released at 2900.000 ms, start delay 4.560 ms
+  2914.542 ms  Link         msg 65    SENT       10.000 ms transmission finished
+  2914.634 ms  DoorMotor    msg 65    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  2915.233 ms  TripPlanner  job 30    WORKING    part 1 of 3 done (10 ms each), job still running
+  2925.513 ms  TripPlanner  job 30    WORKING    part 2 of 3 done (10 ms each), job still running
+  2935.711 ms  TripPlanner  job 30    WORKING    part 3 of 3 done (10 ms each), job still running
+  2935.735 ms  TripPlanner  job 30    FINISHED   response 35.735 ms, deadline 100 ms: MET
+  2950.015 ms  DoorStatus   job 60    STARTED    released at 2950.000 ms, start delay 0.015 ms
+  2954.494 ms  DoorStatus   msg 66    CREATED    ROUTINE status message, event at 2954.481 ms
+  2954.591 ms  Link         msg 66    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  2954.667 ms  DoorStatus   job 60    FINISHED   response 4.667 ms, deadline 50 ms: MET
+  2964.724 ms  Link         msg 66    SENT       10.000 ms transmission finished
+  2964.816 ms  DoorMotor    msg 66    HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  3000.018 ms  DoorStatus   job 61    STARTED    released at 3000.000 ms, start delay 0.018 ms
+  3004.312 ms  DoorStatus   msg 67    CREATED    ROUTINE status message, event at 3004.299 ms
+  3004.409 ms  Link         msg 67    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3004.485 ms  DoorStatus   job 61    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3004.558 ms  TripPlanner  job 31    STARTED    released at 3000.000 ms, start delay 4.558 ms
+  3014.540 ms  Link         msg 67    SENT       10.000 ms transmission finished
+  3014.632 ms  DoorMotor    msg 67    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3015.126 ms  Obstruction  job 7     STARTED    detected at 3015.032 ms, start delay 0.094 ms
+  3015.163 ms  Obstruction  msg 68    CREATED    URGENT stop-door alert, obstruction detected at 3015.032 ms
+  3015.205 ms  Obstruction  job 7     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  3015.298 ms  Link         msg 68    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  3015.638 ms  TripPlanner  job 31    WORKING    part 1 of 3 done (10 ms each), job still running
+  3025.429 ms  Link         msg 68    SENT       10.000 ms transmission finished
+  3025.515 ms  DoorMotor    msg 68    HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  3026.263 ms  TripPlanner  job 31    WORKING    part 2 of 3 done (10 ms each), job still running
+  3036.462 ms  TripPlanner  job 31    WORKING    part 3 of 3 done (10 ms each), job still running
+  3036.486 ms  TripPlanner  job 31    FINISHED   response 36.486 ms, deadline 100 ms: MET
+  3050.016 ms  DoorStatus   job 62    STARTED    released at 3050.000 ms, start delay 0.016 ms
+  3054.542 ms  DoorStatus   msg 69    CREATED    ROUTINE status message, event at 3054.530 ms
+  3054.639 ms  Link         msg 69    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3054.715 ms  DoorStatus   job 62    FINISHED   response 4.715 ms, deadline 50 ms: MET
+  3064.772 ms  Link         msg 69    SENT       10.000 ms transmission finished
+  3064.864 ms  DoorMotor    msg 69    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  3100.018 ms  DoorStatus   job 63    STARTED    released at 3100.000 ms, start delay 0.018 ms
+  3104.312 ms  DoorStatus   msg 70    CREATED    ROUTINE status message, event at 3104.299 ms
+  3104.409 ms  Link         msg 70    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3104.485 ms  DoorStatus   job 63    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3104.558 ms  TripPlanner  job 32    STARTED    released at 3100.000 ms, start delay 4.558 ms
+  3114.540 ms  Link         msg 70    SENT       10.000 ms transmission finished
+  3114.632 ms  DoorMotor    msg 70    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3115.262 ms  TripPlanner  job 32    WORKING    part 1 of 3 done (10 ms each), job still running
+  3125.542 ms  TripPlanner  job 32    WORKING    part 2 of 3 done (10 ms each), job still running
+  3135.771 ms  TripPlanner  job 32    WORKING    part 3 of 3 done (10 ms each), job still running
+  3135.795 ms  TripPlanner  job 32    FINISHED   response 35.795 ms, deadline 100 ms: MET
+  3150.015 ms  DoorStatus   job 64    STARTED    released at 3150.000 ms, start delay 0.015 ms
+  3154.545 ms  DoorStatus   msg 71    CREATED    ROUTINE status message, event at 3154.532 ms
+  3154.642 ms  Link         msg 71    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3154.718 ms  DoorStatus   job 64    FINISHED   response 4.718 ms, deadline 50 ms: MET
+  3164.773 ms  Link         msg 71    SENT       10.000 ms transmission finished
+  3164.865 ms  DoorMotor    msg 71    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3200.018 ms  DoorStatus   job 65    STARTED    released at 3200.000 ms, start delay 0.018 ms
+  3204.312 ms  DoorStatus   msg 72    CREATED    ROUTINE status message, event at 3204.299 ms
+  3204.409 ms  Link         msg 72    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3204.485 ms  DoorStatus   job 65    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3204.558 ms  TripPlanner  job 33    STARTED    released at 3200.000 ms, start delay 4.558 ms
+  3214.540 ms  Link         msg 72    SENT       10.000 ms transmission finished
+  3214.632 ms  DoorMotor    msg 72    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3215.261 ms  TripPlanner  job 33    WORKING    part 1 of 3 done (10 ms each), job still running
+  3225.490 ms  TripPlanner  job 33    WORKING    part 2 of 3 done (10 ms each), job still running
+  3235.770 ms  TripPlanner  job 33    WORKING    part 3 of 3 done (10 ms each), job still running
+  3235.794 ms  TripPlanner  job 33    FINISHED   response 35.794 ms, deadline 100 ms: MET
+  3250.015 ms  DoorStatus   job 66    STARTED    released at 3250.000 ms, start delay 0.015 ms
+  3254.545 ms  DoorStatus   msg 73    CREATED    ROUTINE status message, event at 3254.532 ms
+  3254.642 ms  Link         msg 73    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3254.718 ms  DoorStatus   job 66    FINISHED   response 4.718 ms, deadline 50 ms: MET
+  3264.773 ms  Link         msg 73    SENT       10.000 ms transmission finished
+  3264.865 ms  DoorMotor    msg 73    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3300.020 ms  DoorStatus   job 67    STARTED    released at 3300.000 ms, start delay 0.020 ms
+  3304.314 ms  DoorStatus   msg 74    CREATED    ROUTINE status message, event at 3304.302 ms
+  3304.411 ms  Link         msg 74    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3304.487 ms  DoorStatus   job 67    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  3304.560 ms  TripPlanner  job 34    STARTED    released at 3300.000 ms, start delay 4.560 ms
+  3314.542 ms  Link         msg 74    SENT       10.000 ms transmission finished
+  3314.634 ms  DoorMotor    msg 74    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3315.243 ms  TripPlanner  job 34    WORKING    part 1 of 3 done (10 ms each), job still running
+  3325.441 ms  TripPlanner  job 34    WORKING    part 2 of 3 done (10 ms each), job still running
+  3335.670 ms  TripPlanner  job 34    WORKING    part 3 of 3 done (10 ms each), job still running
+  3335.694 ms  TripPlanner  job 34    FINISHED   response 35.694 ms, deadline 100 ms: MET
+  3350.018 ms  DoorStatus   job 68    STARTED    released at 3350.000 ms, start delay 0.018 ms
+  3354.493 ms  DoorStatus   msg 75    CREATED    ROUTINE status message, event at 3354.480 ms
+  3354.589 ms  Link         msg 75    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3354.665 ms  DoorStatus   job 68    FINISHED   response 4.665 ms, deadline 50 ms: MET
+  3364.720 ms  Link         msg 75    SENT       10.000 ms transmission finished
+  3364.812 ms  DoorMotor    msg 75    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3400.019 ms  DoorStatus   job 69    STARTED    released at 3400.000 ms, start delay 0.019 ms
+  3404.313 ms  DoorStatus   msg 76    CREATED    ROUTINE status message, event at 3404.301 ms
+  3404.410 ms  Link         msg 76    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3404.486 ms  DoorStatus   job 69    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  3404.559 ms  TripPlanner  job 35    STARTED    released at 3400.000 ms, start delay 4.559 ms
+  3414.541 ms  Link         msg 76    SENT       10.000 ms transmission finished
+  3414.633 ms  DoorMotor    msg 76    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3415.262 ms  TripPlanner  job 35    WORKING    part 1 of 3 done (10 ms each), job still running
+  3425.542 ms  TripPlanner  job 35    WORKING    part 2 of 3 done (10 ms each), job still running
+  3435.741 ms  TripPlanner  job 35    WORKING    part 3 of 3 done (10 ms each), job still running
+  3435.765 ms  TripPlanner  job 35    FINISHED   response 35.765 ms, deadline 100 ms: MET
+  3450.017 ms  DoorStatus   job 70    STARTED    released at 3450.000 ms, start delay 0.017 ms
+  3454.492 ms  DoorStatus   msg 77    CREATED    ROUTINE status message, event at 3454.479 ms
+  3454.588 ms  Link         msg 77    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3454.665 ms  DoorStatus   job 70    FINISHED   response 4.665 ms, deadline 50 ms: MET
+  3464.720 ms  Link         msg 77    SENT       10.000 ms transmission finished
+  3464.812 ms  DoorMotor    msg 77    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3500.018 ms  DoorStatus   job 71    STARTED    released at 3500.000 ms, start delay 0.018 ms
+  3504.312 ms  DoorStatus   msg 78    CREATED    ROUTINE status message, event at 3504.300 ms
+  3504.409 ms  Link         msg 78    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3504.485 ms  DoorStatus   job 71    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3504.558 ms  TripPlanner  job 36    STARTED    released at 3500.000 ms, start delay 4.558 ms
+  3514.540 ms  Link         msg 78    SENT       10.000 ms transmission finished
+  3514.632 ms  DoorMotor    msg 78    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3515.126 ms  Obstruction  job 8     STARTED    detected at 3515.032 ms, start delay 0.094 ms
+  3515.163 ms  Obstruction  msg 79    CREATED    URGENT stop-door alert, obstruction detected at 3515.032 ms
+  3515.205 ms  Obstruction  job 8     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  3515.298 ms  Link         msg 79    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  3515.583 ms  TripPlanner  job 36    WORKING    part 1 of 3 done (10 ms each), job still running
+  3525.429 ms  Link         msg 79    SENT       10.000 ms transmission finished
+  3525.515 ms  DoorMotor    msg 79    HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  3526.229 ms  TripPlanner  job 36    WORKING    part 2 of 3 done (10 ms each), job still running
+  3536.459 ms  TripPlanner  job 36    WORKING    part 3 of 3 done (10 ms each), job still running
+  3536.483 ms  TripPlanner  job 36    FINISHED   response 36.483 ms, deadline 100 ms: MET
+  3550.015 ms  DoorStatus   job 72    STARTED    released at 3550.000 ms, start delay 0.015 ms
+  3554.545 ms  DoorStatus   msg 80    CREATED    ROUTINE status message, event at 3554.533 ms
+  3554.642 ms  Link         msg 80    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3554.718 ms  DoorStatus   job 72    FINISHED   response 4.718 ms, deadline 50 ms: MET
+  3564.773 ms  Link         msg 80    SENT       10.000 ms transmission finished
+  3564.865 ms  DoorMotor    msg 80    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3600.018 ms  DoorStatus   job 73    STARTED    released at 3600.000 ms, start delay 0.018 ms
+  3604.312 ms  DoorStatus   msg 81    CREATED    ROUTINE status message, event at 3604.299 ms
+  3604.409 ms  Link         msg 81    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3604.485 ms  DoorStatus   job 73    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3604.558 ms  TripPlanner  job 37    STARTED    released at 3600.000 ms, start delay 4.558 ms
+  3614.540 ms  Link         msg 81    SENT       10.000 ms transmission finished
+  3614.632 ms  DoorMotor    msg 81    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3615.235 ms  TripPlanner  job 37    WORKING    part 1 of 3 done (10 ms each), job still running
+  3625.445 ms  TripPlanner  job 37    WORKING    part 2 of 3 done (10 ms each), job still running
+  3635.706 ms  TripPlanner  job 37    WORKING    part 3 of 3 done (10 ms each), job still running
+  3635.730 ms  TripPlanner  job 37    FINISHED   response 35.730 ms, deadline 100 ms: MET
+  3650.015 ms  DoorStatus   job 74    STARTED    released at 3650.000 ms, start delay 0.015 ms
+  3654.494 ms  DoorStatus   msg 82    CREATED    ROUTINE status message, event at 3654.481 ms
+  3654.591 ms  Link         msg 82    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3654.667 ms  DoorStatus   job 74    FINISHED   response 4.667 ms, deadline 50 ms: MET
+  3664.722 ms  Link         msg 82    SENT       10.000 ms transmission finished
+  3664.814 ms  DoorMotor    msg 82    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3700.018 ms  DoorStatus   job 75    STARTED    released at 3700.000 ms, start delay 0.018 ms
+  3704.312 ms  DoorStatus   msg 83    CREATED    ROUTINE status message, event at 3704.299 ms
+  3704.409 ms  Link         msg 83    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3704.485 ms  DoorStatus   job 75    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3704.558 ms  TripPlanner  job 38    STARTED    released at 3700.000 ms, start delay 4.558 ms
+  3714.540 ms  Link         msg 83    SENT       10.000 ms transmission finished
+  3714.632 ms  DoorMotor    msg 83    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3715.261 ms  TripPlanner  job 38    WORKING    part 1 of 3 done (10 ms each), job still running
+  3725.490 ms  TripPlanner  job 38    WORKING    part 2 of 3 done (10 ms each), job still running
+  3735.740 ms  TripPlanner  job 38    WORKING    part 3 of 3 done (10 ms each), job still running
+  3735.764 ms  TripPlanner  job 38    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  3750.016 ms  DoorStatus   job 76    STARTED    released at 3750.000 ms, start delay 0.016 ms
+  3754.542 ms  DoorStatus   msg 84    CREATED    ROUTINE status message, event at 3754.530 ms
+  3754.639 ms  Link         msg 84    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3754.715 ms  DoorStatus   job 76    FINISHED   response 4.715 ms, deadline 50 ms: MET
+  3764.771 ms  Link         msg 84    SENT       10.000 ms transmission finished
+  3764.863 ms  DoorMotor    msg 84    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3800.020 ms  DoorStatus   job 77    STARTED    released at 3800.000 ms, start delay 0.020 ms
+  3804.314 ms  DoorStatus   msg 85    CREATED    ROUTINE status message, event at 3804.302 ms
+  3804.411 ms  Link         msg 85    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3804.487 ms  DoorStatus   job 77    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  3804.560 ms  TripPlanner  job 39    STARTED    released at 3800.000 ms, start delay 4.560 ms
+  3814.542 ms  Link         msg 85    SENT       10.000 ms transmission finished
+  3814.634 ms  DoorMotor    msg 85    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3815.263 ms  TripPlanner  job 39    WORKING    part 1 of 3 done (10 ms each), job still running
+  3825.492 ms  TripPlanner  job 39    WORKING    part 2 of 3 done (10 ms each), job still running
+  3835.742 ms  TripPlanner  job 39    WORKING    part 3 of 3 done (10 ms each), job still running
+  3835.766 ms  TripPlanner  job 39    FINISHED   response 35.766 ms, deadline 100 ms: MET
+  3850.015 ms  DoorStatus   job 78    STARTED    released at 3850.000 ms, start delay 0.015 ms
+  3854.502 ms  DoorStatus   msg 86    CREATED    ROUTINE status message, event at 3854.489 ms
+  3854.598 ms  Link         msg 86    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3854.674 ms  DoorStatus   job 78    FINISHED   response 4.674 ms, deadline 50 ms: MET
+  3864.729 ms  Link         msg 86    SENT       10.000 ms transmission finished
+  3864.821 ms  DoorMotor    msg 86    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  3900.018 ms  DoorStatus   job 79    STARTED    released at 3900.000 ms, start delay 0.018 ms
+  3904.312 ms  DoorStatus   msg 87    CREATED    ROUTINE status message, event at 3904.299 ms
+  3904.409 ms  Link         msg 87    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3904.485 ms  DoorStatus   job 79    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  3904.558 ms  TripPlanner  job 40    STARTED    released at 3900.000 ms, start delay 4.558 ms
+  3914.540 ms  Link         msg 87    SENT       10.000 ms transmission finished
+  3914.632 ms  DoorMotor    msg 87    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  3915.210 ms  TripPlanner  job 40    WORKING    part 1 of 3 done (10 ms each), job still running
+  3925.490 ms  TripPlanner  job 40    WORKING    part 2 of 3 done (10 ms each), job still running
+  3935.740 ms  TripPlanner  job 40    WORKING    part 3 of 3 done (10 ms each), job still running
+  3935.764 ms  TripPlanner  job 40    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  3950.017 ms  DoorStatus   job 80    STARTED    released at 3950.000 ms, start delay 0.017 ms
+  3954.543 ms  DoorStatus   msg 88    CREATED    ROUTINE status message, event at 3954.530 ms
+  3954.640 ms  Link         msg 88    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  3954.716 ms  DoorStatus   job 80    FINISHED   response 4.716 ms, deadline 50 ms: MET
+  3964.771 ms  Link         msg 88    SENT       10.000 ms transmission finished
+  3964.863 ms  DoorMotor    msg 88    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4000.018 ms  DoorStatus   job 81    STARTED    released at 4000.000 ms, start delay 0.018 ms
+  4004.312 ms  DoorStatus   msg 89    CREATED    ROUTINE status message, event at 4004.299 ms
+  4004.409 ms  Link         msg 89    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4004.485 ms  DoorStatus   job 81    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  4004.558 ms  TripPlanner  job 41    STARTED    released at 4000.000 ms, start delay 4.558 ms
+  4014.540 ms  Link         msg 89    SENT       10.000 ms transmission finished
+  4014.632 ms  DoorMotor    msg 89    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4015.126 ms  Obstruction  job 9     STARTED    detected at 4015.032 ms, start delay 0.094 ms
+  4015.163 ms  Obstruction  msg 90    CREATED    URGENT stop-door alert, obstruction detected at 4015.032 ms
+  4015.205 ms  Obstruction  job 9     FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  4015.298 ms  Link         msg 90    SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  4015.607 ms  TripPlanner  job 41    WORKING    part 1 of 3 done (10 ms each), job still running
+  4025.429 ms  Link         msg 90    SENT       10.000 ms transmission finished
+  4025.754 ms  DoorMotor    msg 90    HANDLED    URGENT, end-to-end 10.722 ms, deadline 30 ms: MET, door action: door stopped and reopened
+  4026.492 ms  TripPlanner  job 41    WORKING    part 2 of 3 done (10 ms each), job still running
+  4036.690 ms  TripPlanner  job 41    WORKING    part 3 of 3 done (10 ms each), job still running
+  4036.714 ms  TripPlanner  job 41    FINISHED   response 36.714 ms, deadline 100 ms: MET
+  4050.015 ms  DoorStatus   job 82    STARTED    released at 4050.000 ms, start delay 0.015 ms
+  4054.494 ms  DoorStatus   msg 91    CREATED    ROUTINE status message, event at 4054.482 ms
+  4054.591 ms  Link         msg 91    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4054.667 ms  DoorStatus   job 82    FINISHED   response 4.667 ms, deadline 50 ms: MET
+  4064.722 ms  Link         msg 91    SENT       10.000 ms transmission finished
+  4064.814 ms  DoorMotor    msg 91    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  4100.018 ms  DoorStatus   job 83    STARTED    released at 4100.000 ms, start delay 0.018 ms
+  4104.312 ms  DoorStatus   msg 92    CREATED    ROUTINE status message, event at 4104.300 ms
+  4104.409 ms  Link         msg 92    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4104.485 ms  DoorStatus   job 83    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  4104.558 ms  TripPlanner  job 42    STARTED    released at 4100.000 ms, start delay 4.558 ms
+  4114.540 ms  Link         msg 92    SENT       10.000 ms transmission finished
+  4114.632 ms  DoorMotor    msg 92    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  4115.184 ms  TripPlanner  job 42    WORKING    part 1 of 3 done (10 ms each), job still running
+  4125.382 ms  TripPlanner  job 42    WORKING    part 2 of 3 done (10 ms each), job still running
+  4135.611 ms  TripPlanner  job 42    WORKING    part 3 of 3 done (10 ms each), job still running
+  4135.635 ms  TripPlanner  job 42    FINISHED   response 35.635 ms, deadline 100 ms: MET
+  4150.015 ms  DoorStatus   job 84    STARTED    released at 4150.000 ms, start delay 0.015 ms
+  4154.497 ms  DoorStatus   msg 93    CREATED    ROUTINE status message, event at 4154.484 ms
+  4154.593 ms  Link         msg 93    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4154.669 ms  DoorStatus   job 84    FINISHED   response 4.669 ms, deadline 50 ms: MET
+  4164.724 ms  Link         msg 93    SENT       10.000 ms transmission finished
+  4164.816 ms  DoorMotor    msg 93    HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  4200.020 ms  DoorStatus   job 85    STARTED    released at 4200.000 ms, start delay 0.020 ms
+  4204.314 ms  DoorStatus   msg 94    CREATED    ROUTINE status message, event at 4204.301 ms
+  4204.411 ms  Link         msg 94    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4204.487 ms  DoorStatus   job 85    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  4204.560 ms  TripPlanner  job 43    STARTED    released at 4200.000 ms, start delay 4.560 ms
+  4214.542 ms  Link         msg 94    SENT       10.000 ms transmission finished
+  4214.634 ms  DoorMotor    msg 94    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4215.263 ms  TripPlanner  job 43    WORKING    part 1 of 3 done (10 ms each), job still running
+  4225.512 ms  TripPlanner  job 43    WORKING    part 2 of 3 done (10 ms each), job still running
+  4235.711 ms  TripPlanner  job 43    WORKING    part 3 of 3 done (10 ms each), job still running
+  4235.735 ms  TripPlanner  job 43    FINISHED   response 35.735 ms, deadline 100 ms: MET
+  4250.015 ms  DoorStatus   job 86    STARTED    released at 4250.000 ms, start delay 0.015 ms
+  4254.541 ms  DoorStatus   msg 95    CREATED    ROUTINE status message, event at 4254.528 ms
+  4254.638 ms  Link         msg 95    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4254.714 ms  DoorStatus   job 86    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  4264.769 ms  Link         msg 95    SENT       10.000 ms transmission finished
+  4264.861 ms  DoorMotor    msg 95    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4300.018 ms  DoorStatus   job 87    STARTED    released at 4300.000 ms, start delay 0.018 ms
+  4304.312 ms  DoorStatus   msg 96    CREATED    ROUTINE status message, event at 4304.299 ms
+  4304.409 ms  Link         msg 96    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4304.485 ms  DoorStatus   job 87    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  4304.558 ms  TripPlanner  job 44    STARTED    released at 4300.000 ms, start delay 4.558 ms
+  4314.540 ms  Link         msg 96    SENT       10.000 ms transmission finished
+  4314.632 ms  DoorMotor    msg 96    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4315.230 ms  TripPlanner  job 44    WORKING    part 1 of 3 done (10 ms each), job still running
+  4325.511 ms  TripPlanner  job 44    WORKING    part 2 of 3 done (10 ms each), job still running
+  4335.740 ms  TripPlanner  job 44    WORKING    part 3 of 3 done (10 ms each), job still running
+  4335.764 ms  TripPlanner  job 44    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  4350.015 ms  DoorStatus   job 88    STARTED    released at 4350.000 ms, start delay 0.015 ms
+  4354.541 ms  DoorStatus   msg 97    CREATED    ROUTINE status message, event at 4354.528 ms
+  4354.637 ms  Link         msg 97    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4354.714 ms  DoorStatus   job 88    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  4364.772 ms  Link         msg 97    SENT       10.000 ms transmission finished
+  4364.864 ms  DoorMotor    msg 97    HANDLED    ROUTINE, end-to-end 10.336 ms, deadline 100 ms: MET, door action: status light updated
+  4400.018 ms  DoorStatus   job 89    STARTED    released at 4400.000 ms, start delay 0.018 ms
+  4404.312 ms  DoorStatus   msg 98    CREATED    ROUTINE status message, event at 4404.299 ms
+  4404.409 ms  Link         msg 98    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4404.485 ms  DoorStatus   job 89    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  4404.558 ms  TripPlanner  job 45    STARTED    released at 4400.000 ms, start delay 4.558 ms
+  4414.540 ms  Link         msg 98    SENT       10.000 ms transmission finished
+  4414.632 ms  DoorMotor    msg 98    HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4415.261 ms  TripPlanner  job 45    WORKING    part 1 of 3 done (10 ms each), job still running
+  4425.510 ms  TripPlanner  job 45    WORKING    part 2 of 3 done (10 ms each), job still running
+  4435.740 ms  TripPlanner  job 45    WORKING    part 3 of 3 done (10 ms each), job still running
+  4435.764 ms  TripPlanner  job 45    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  4450.016 ms  DoorStatus   job 90    STARTED    released at 4450.000 ms, start delay 0.016 ms
+  4454.542 ms  DoorStatus   msg 99    CREATED    ROUTINE status message, event at 4454.529 ms
+  4454.638 ms  Link         msg 99    SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4454.714 ms  DoorStatus   job 90    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  4464.771 ms  Link         msg 99    SENT       10.000 ms transmission finished
+  4464.863 ms  DoorMotor    msg 99    HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  4500.019 ms  DoorStatus   job 91    STARTED    released at 4500.000 ms, start delay 0.019 ms
+  4504.313 ms  DoorStatus   msg 100   CREATED    ROUTINE status message, event at 4504.300 ms
+  4504.410 ms  Link         msg 100   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4504.486 ms  DoorStatus   job 91    FINISHED   response 4.486 ms, deadline 50 ms: MET
+  4504.559 ms  TripPlanner  job 46    STARTED    released at 4500.000 ms, start delay 4.559 ms
+  4514.541 ms  Link         msg 100   SENT       10.000 ms transmission finished
+  4514.633 ms  DoorMotor    msg 100   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4515.126 ms  Obstruction  job 10    STARTED    detected at 4515.032 ms, start delay 0.094 ms
+  4515.163 ms  Obstruction  msg 101   CREATED    URGENT stop-door alert, obstruction detected at 4515.032 ms
+  4515.205 ms  Obstruction  job 10    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  4515.298 ms  Link         msg 101   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  4515.604 ms  TripPlanner  job 46    WORKING    part 1 of 3 done (10 ms each), job still running
+  4525.429 ms  Link         msg 101   SENT       10.000 ms transmission finished
+  4525.515 ms  DoorMotor    msg 101   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  4526.160 ms  TripPlanner  job 46    WORKING    part 2 of 3 done (10 ms each), job still running
+  4536.390 ms  TripPlanner  job 46    WORKING    part 3 of 3 done (10 ms each), job still running
+  4536.414 ms  TripPlanner  job 46    FINISHED   response 36.414 ms, deadline 100 ms: MET
+  4550.015 ms  DoorStatus   job 92    STARTED    released at 4550.000 ms, start delay 0.015 ms
+  4554.545 ms  DoorStatus   msg 102   CREATED    ROUTINE status message, event at 4554.532 ms
+  4554.642 ms  Link         msg 102   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4554.718 ms  DoorStatus   job 92    FINISHED   response 4.718 ms, deadline 50 ms: MET
+  4564.773 ms  Link         msg 102   SENT       10.000 ms transmission finished
+  4564.865 ms  DoorMotor    msg 102   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4600.018 ms  DoorStatus   job 93    STARTED    released at 4600.000 ms, start delay 0.018 ms
+  4604.312 ms  DoorStatus   msg 103   CREATED    ROUTINE status message, event at 4604.299 ms
+  4604.409 ms  Link         msg 103   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4604.485 ms  DoorStatus   job 93    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  4604.558 ms  TripPlanner  job 47    STARTED    released at 4600.000 ms, start delay 4.558 ms
+  4614.540 ms  Link         msg 103   SENT       10.000 ms transmission finished
+  4614.632 ms  DoorMotor    msg 103   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4615.235 ms  TripPlanner  job 47    WORKING    part 1 of 3 done (10 ms each), job still running
+  4625.433 ms  TripPlanner  job 47    WORKING    part 2 of 3 done (10 ms each), job still running
+  4635.713 ms  TripPlanner  job 47    WORKING    part 3 of 3 done (10 ms each), job still running
+  4635.737 ms  TripPlanner  job 47    FINISHED   response 35.737 ms, deadline 100 ms: MET
+  4650.015 ms  DoorStatus   job 94    STARTED    released at 4650.000 ms, start delay 0.015 ms
+  4654.541 ms  DoorStatus   msg 104   CREATED    ROUTINE status message, event at 4654.528 ms
+  4654.637 ms  Link         msg 104   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4654.714 ms  DoorStatus   job 94    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  4664.769 ms  Link         msg 104   SENT       10.000 ms transmission finished
+  4664.861 ms  DoorMotor    msg 104   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4700.021 ms  DoorStatus   job 95    STARTED    released at 4700.000 ms, start delay 0.021 ms
+  4704.315 ms  DoorStatus   msg 105   CREATED    ROUTINE status message, event at 4704.302 ms
+  4704.411 ms  Link         msg 105   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4704.487 ms  DoorStatus   job 95    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  4704.561 ms  TripPlanner  job 48    STARTED    released at 4700.000 ms, start delay 4.561 ms
+  4714.542 ms  Link         msg 105   SENT       10.000 ms transmission finished
+  4714.634 ms  DoorMotor    msg 105   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  4715.233 ms  TripPlanner  job 48    WORKING    part 1 of 3 done (10 ms each), job still running
+  4725.392 ms  TripPlanner  job 48    WORKING    part 2 of 3 done (10 ms each), job still running
+  4735.653 ms  TripPlanner  job 48    WORKING    part 3 of 3 done (10 ms each), job still running
+  4735.677 ms  TripPlanner  job 48    FINISHED   response 35.677 ms, deadline 100 ms: MET
+  4750.015 ms  DoorStatus   job 96    STARTED    released at 4750.000 ms, start delay 0.015 ms
+  4754.502 ms  DoorStatus   msg 106   CREATED    ROUTINE status message, event at 4754.489 ms
+  4754.598 ms  Link         msg 106   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4754.674 ms  DoorStatus   job 96    FINISHED   response 4.674 ms, deadline 50 ms: MET
+  4764.730 ms  Link         msg 106   SENT       10.000 ms transmission finished
+  4764.822 ms  DoorMotor    msg 106   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4800.018 ms  DoorStatus   job 97    STARTED    released at 4800.000 ms, start delay 0.018 ms
+  4804.312 ms  DoorStatus   msg 107   CREATED    ROUTINE status message, event at 4804.299 ms
+  4804.409 ms  Link         msg 107   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4804.485 ms  DoorStatus   job 97    FINISHED   response 4.485 ms, deadline 50 ms: MET
+  4804.558 ms  TripPlanner  job 49    STARTED    released at 4800.000 ms, start delay 4.558 ms
+  4814.540 ms  Link         msg 107   SENT       10.000 ms transmission finished
+  4814.632 ms  DoorMotor    msg 107   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  4815.133 ms  TripPlanner  job 49    WORKING    part 1 of 3 done (10 ms each), job still running
+  4825.413 ms  TripPlanner  job 49    WORKING    part 2 of 3 done (10 ms each), job still running
+  4835.695 ms  TripPlanner  job 49    WORKING    part 3 of 3 done (10 ms each), job still running
+  4835.719 ms  TripPlanner  job 49    FINISHED   response 35.719 ms, deadline 100 ms: MET
+  4850.015 ms  DoorStatus   job 98    STARTED    released at 4850.000 ms, start delay 0.015 ms
+  4854.541 ms  DoorStatus   msg 108   CREATED    ROUTINE status message, event at 4854.528 ms
+  4854.638 ms  Link         msg 108   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4854.714 ms  DoorStatus   job 98    FINISHED   response 4.714 ms, deadline 50 ms: MET
+  4864.770 ms  Link         msg 108   SENT       10.000 ms transmission finished
+  4864.862 ms  DoorMotor    msg 108   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  4900.020 ms  DoorStatus   job 99    STARTED    released at 4900.000 ms, start delay 0.020 ms
+  4904.314 ms  DoorStatus   msg 109   CREATED    ROUTINE status message, event at 4904.302 ms
+  4904.411 ms  Link         msg 109   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4904.487 ms  DoorStatus   job 99    FINISHED   response 4.487 ms, deadline 50 ms: MET
+  4904.560 ms  TripPlanner  job 50    STARTED    released at 4900.000 ms, start delay 4.560 ms
+  4914.542 ms  Link         msg 109   SENT       10.000 ms transmission finished
+  4914.634 ms  DoorMotor    msg 109   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  4915.294 ms  TripPlanner  job 50    WORKING    part 1 of 3 done (10 ms each), job still running
+  4925.543 ms  TripPlanner  job 50    WORKING    part 2 of 3 done (10 ms each), job still running
+  4935.772 ms  TripPlanner  job 50    WORKING    part 3 of 3 done (10 ms each), job still running
+  4935.796 ms  TripPlanner  job 50    FINISHED   response 35.796 ms, deadline 100 ms: MET
+  4950.015 ms  DoorStatus   job 100   STARTED    released at 4950.000 ms, start delay 0.015 ms
+  4954.541 ms  DoorStatus   msg 110   CREATED    ROUTINE status message, event at 4954.528 ms
+  4954.637 ms  Link         msg 110   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  4954.714 ms  DoorStatus   job 100   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  4964.769 ms  Link         msg 110   SENT       10.000 ms transmission finished
+  4964.861 ms  DoorMotor    msg 110   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5000.018 ms  DoorStatus   job 101   STARTED    released at 5000.000 ms, start delay 0.018 ms
+  5004.312 ms  DoorStatus   msg 111   CREATED    ROUTINE status message, event at 5004.299 ms
+  5004.409 ms  Link         msg 111   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5004.485 ms  DoorStatus   job 101   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  5004.558 ms  TripPlanner  job 51    STARTED    released at 5000.000 ms, start delay 4.558 ms
+  5014.540 ms  Link         msg 111   SENT       10.000 ms transmission finished
+  5014.632 ms  DoorMotor    msg 111   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5015.126 ms  Obstruction  job 11    STARTED    detected at 5015.032 ms, start delay 0.094 ms
+  5015.163 ms  Obstruction  msg 112   CREATED    URGENT stop-door alert, obstruction detected at 5015.032 ms
+  5015.205 ms  Obstruction  job 11    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  5015.298 ms  Link         msg 112   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  5015.556 ms  TripPlanner  job 51    WORKING    part 1 of 3 done (10 ms each), job still running
+  5025.429 ms  Link         msg 112   SENT       10.000 ms transmission finished
+  5025.515 ms  DoorMotor    msg 112   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  5026.202 ms  TripPlanner  job 51    WORKING    part 2 of 3 done (10 ms each), job still running
+  5036.401 ms  TripPlanner  job 51    WORKING    part 3 of 3 done (10 ms each), job still running
+  5036.425 ms  TripPlanner  job 51    FINISHED   response 36.425 ms, deadline 100 ms: MET
+  5050.015 ms  DoorStatus   job 102   STARTED    released at 5050.000 ms, start delay 0.015 ms
+  5054.545 ms  DoorStatus   msg 113   CREATED    ROUTINE status message, event at 5054.532 ms
+  5054.642 ms  Link         msg 113   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5054.718 ms  DoorStatus   job 102   FINISHED   response 4.718 ms, deadline 50 ms: MET
+  5064.773 ms  Link         msg 113   SENT       10.000 ms transmission finished
+  5064.865 ms  DoorMotor    msg 113   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5100.018 ms  DoorStatus   job 103   STARTED    released at 5100.000 ms, start delay 0.018 ms
+  5104.312 ms  DoorStatus   msg 114   CREATED    ROUTINE status message, event at 5104.299 ms
+  5104.409 ms  Link         msg 114   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5104.485 ms  DoorStatus   job 103   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  5104.558 ms  TripPlanner  job 52    STARTED    released at 5100.000 ms, start delay 4.558 ms
+  5114.540 ms  Link         msg 114   SENT       10.000 ms transmission finished
+  5114.632 ms  DoorMotor    msg 114   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5115.261 ms  TripPlanner  job 52    WORKING    part 1 of 3 done (10 ms each), job still running
+  5125.459 ms  TripPlanner  job 52    WORKING    part 2 of 3 done (10 ms each), job still running
+  5135.740 ms  TripPlanner  job 52    WORKING    part 3 of 3 done (10 ms each), job still running
+  5135.764 ms  TripPlanner  job 52    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  5150.018 ms  DoorStatus   job 104   STARTED    released at 5150.000 ms, start delay 0.018 ms
+  5154.493 ms  DoorStatus   msg 115   CREATED    ROUTINE status message, event at 5154.480 ms
+  5154.590 ms  Link         msg 115   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5154.666 ms  DoorStatus   job 104   FINISHED   response 4.666 ms, deadline 50 ms: MET
+  5164.721 ms  Link         msg 115   SENT       10.000 ms transmission finished
+  5164.813 ms  DoorMotor    msg 115   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5200.019 ms  DoorStatus   job 105   STARTED    released at 5200.000 ms, start delay 0.019 ms
+  5204.313 ms  DoorStatus   msg 116   CREATED    ROUTINE status message, event at 5204.300 ms
+  5204.410 ms  Link         msg 116   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5204.486 ms  DoorStatus   job 105   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  5204.559 ms  TripPlanner  job 53    STARTED    released at 5200.000 ms, start delay 4.559 ms
+  5214.541 ms  Link         msg 116   SENT       10.000 ms transmission finished
+  5214.633 ms  DoorMotor    msg 116   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5215.192 ms  TripPlanner  job 53    WORKING    part 1 of 3 done (10 ms each), job still running
+  5225.402 ms  TripPlanner  job 53    WORKING    part 2 of 3 done (10 ms each), job still running
+  5235.652 ms  TripPlanner  job 53    WORKING    part 3 of 3 done (10 ms each), job still running
+  5235.676 ms  TripPlanner  job 53    FINISHED   response 35.676 ms, deadline 100 ms: MET
+  5250.015 ms  DoorStatus   job 106   STARTED    released at 5250.000 ms, start delay 0.015 ms
+  5254.541 ms  DoorStatus   msg 117   CREATED    ROUTINE status message, event at 5254.529 ms
+  5254.638 ms  Link         msg 117   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5254.714 ms  DoorStatus   job 106   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  5264.770 ms  Link         msg 117   SENT       10.000 ms transmission finished
+  5264.862 ms  DoorMotor    msg 117   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5300.018 ms  DoorStatus   job 107   STARTED    released at 5300.000 ms, start delay 0.018 ms
+  5304.312 ms  DoorStatus   msg 118   CREATED    ROUTINE status message, event at 5304.299 ms
+  5304.409 ms  Link         msg 118   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5304.485 ms  DoorStatus   job 107   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  5304.558 ms  TripPlanner  job 54    STARTED    released at 5300.000 ms, start delay 4.558 ms
+  5314.540 ms  Link         msg 118   SENT       10.000 ms transmission finished
+  5314.632 ms  DoorMotor    msg 118   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5315.222 ms  TripPlanner  job 54    WORKING    part 1 of 3 done (10 ms each), job still running
+  5325.483 ms  TripPlanner  job 54    WORKING    part 2 of 3 done (10 ms each), job still running
+  5335.763 ms  TripPlanner  job 54    WORKING    part 3 of 3 done (10 ms each), job still running
+  5335.787 ms  TripPlanner  job 54    FINISHED   response 35.787 ms, deadline 100 ms: MET
+  5350.015 ms  DoorStatus   job 108   STARTED    released at 5350.000 ms, start delay 0.015 ms
+  5354.494 ms  DoorStatus   msg 119   CREATED    ROUTINE status message, event at 5354.481 ms
+  5354.591 ms  Link         msg 119   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5354.667 ms  DoorStatus   job 108   FINISHED   response 4.667 ms, deadline 50 ms: MET
+  5364.722 ms  Link         msg 119   SENT       10.000 ms transmission finished
+  5364.814 ms  DoorMotor    msg 119   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5400.021 ms  DoorStatus   job 109   STARTED    released at 5400.000 ms, start delay 0.021 ms
+  5404.315 ms  DoorStatus   msg 120   CREATED    ROUTINE status message, event at 5404.302 ms
+  5404.411 ms  Link         msg 120   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5404.488 ms  DoorStatus   job 109   FINISHED   response 4.488 ms, deadline 50 ms: MET
+  5404.561 ms  TripPlanner  job 55    STARTED    released at 5400.000 ms, start delay 4.561 ms
+  5414.543 ms  Link         msg 120   SENT       10.000 ms transmission finished
+  5414.635 ms  DoorMotor    msg 120   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5415.182 ms  TripPlanner  job 55    WORKING    part 1 of 3 done (10 ms each), job still running
+  5425.432 ms  TripPlanner  job 55    WORKING    part 2 of 3 done (10 ms each), job still running
+  5435.681 ms  TripPlanner  job 55    WORKING    part 3 of 3 done (10 ms each), job still running
+  5435.705 ms  TripPlanner  job 55    FINISHED   response 35.705 ms, deadline 100 ms: MET
+  5450.016 ms  DoorStatus   job 110   STARTED    released at 5450.000 ms, start delay 0.016 ms
+  5454.491 ms  DoorStatus   msg 121   CREATED    ROUTINE status message, event at 5454.478 ms
+  5454.588 ms  Link         msg 121   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5454.664 ms  DoorStatus   job 110   FINISHED   response 4.664 ms, deadline 50 ms: MET
+  5464.719 ms  Link         msg 121   SENT       10.000 ms transmission finished
+  5464.811 ms  DoorMotor    msg 121   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5500.018 ms  DoorStatus   job 111   STARTED    released at 5500.000 ms, start delay 0.018 ms
+  5504.312 ms  DoorStatus   msg 122   CREATED    ROUTINE status message, event at 5504.299 ms
+  5504.409 ms  Link         msg 122   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5504.485 ms  DoorStatus   job 111   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  5504.558 ms  TripPlanner  job 56    STARTED    released at 5500.000 ms, start delay 4.558 ms
+  5514.540 ms  Link         msg 122   SENT       10.000 ms transmission finished
+  5514.632 ms  DoorMotor    msg 122   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5515.126 ms  Obstruction  job 12    STARTED    detected at 5515.032 ms, start delay 0.094 ms
+  5515.163 ms  Obstruction  msg 123   CREATED    URGENT stop-door alert, obstruction detected at 5515.032 ms
+  5515.205 ms  Obstruction  job 12    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  5515.298 ms  Link         msg 123   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  5515.552 ms  TripPlanner  job 56    WORKING    part 1 of 3 done (10 ms each), job still running
+  5525.429 ms  Link         msg 123   SENT       10.000 ms transmission finished
+  5525.754 ms  DoorMotor    msg 123   HANDLED    URGENT, end-to-end 10.722 ms, deadline 30 ms: MET, door action: door stopped and reopened
+  5526.467 ms  TripPlanner  job 56    WORKING    part 2 of 3 done (10 ms each), job still running
+  5536.747 ms  TripPlanner  job 56    WORKING    part 3 of 3 done (10 ms each), job still running
+  5536.771 ms  TripPlanner  job 56    FINISHED   response 36.771 ms, deadline 100 ms: MET
+  5550.018 ms  DoorStatus   job 112   STARTED    released at 5550.000 ms, start delay 0.018 ms
+  5554.525 ms  DoorStatus   msg 124   CREATED    ROUTINE status message, event at 5554.513 ms
+  5554.622 ms  Link         msg 124   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5554.698 ms  DoorStatus   job 112   FINISHED   response 4.698 ms, deadline 50 ms: MET
+  5564.753 ms  Link         msg 124   SENT       10.000 ms transmission finished
+  5564.845 ms  DoorMotor    msg 124   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  5600.021 ms  DoorStatus   job 113   STARTED    released at 5600.000 ms, start delay 0.021 ms
+  5604.315 ms  DoorStatus   msg 125   CREATED    ROUTINE status message, event at 5604.302 ms
+  5604.412 ms  Link         msg 125   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5604.488 ms  DoorStatus   job 113   FINISHED   response 4.488 ms, deadline 50 ms: MET
+  5604.561 ms  TripPlanner  job 57    STARTED    released at 5600.000 ms, start delay 4.561 ms
+  5614.543 ms  Link         msg 125   SENT       10.000 ms transmission finished
+  5614.635 ms  DoorMotor    msg 125   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5615.264 ms  TripPlanner  job 57    WORKING    part 1 of 3 done (10 ms each), job still running
+  5625.544 ms  TripPlanner  job 57    WORKING    part 2 of 3 done (10 ms each), job still running
+  5635.824 ms  TripPlanner  job 57    WORKING    part 3 of 3 done (10 ms each), job still running
+  5635.848 ms  TripPlanner  job 57    FINISHED   response 35.848 ms, deadline 100 ms: MET
+  5650.016 ms  DoorStatus   job 114   STARTED    released at 5650.000 ms, start delay 0.016 ms
+  5654.491 ms  DoorStatus   msg 126   CREATED    ROUTINE status message, event at 5654.478 ms
+  5654.587 ms  Link         msg 126   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5654.663 ms  DoorStatus   job 114   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  5664.720 ms  Link         msg 126   SENT       10.000 ms transmission finished
+  5664.812 ms  DoorMotor    msg 126   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  5700.020 ms  DoorStatus   job 115   STARTED    released at 5700.000 ms, start delay 0.020 ms
+  5704.321 ms  DoorStatus   msg 127   CREATED    ROUTINE status message, event at 5704.309 ms
+  5704.418 ms  Link         msg 127   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5704.494 ms  DoorStatus   job 115   FINISHED   response 4.494 ms, deadline 50 ms: MET
+  5704.567 ms  TripPlanner  job 58    STARTED    released at 5700.000 ms, start delay 4.567 ms
+  5714.549 ms  Link         msg 127   SENT       10.000 ms transmission finished
+  5714.641 ms  DoorMotor    msg 127   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  5715.200 ms  TripPlanner  job 58    WORKING    part 1 of 3 done (10 ms each), job still running
+  5725.410 ms  TripPlanner  job 58    WORKING    part 2 of 3 done (10 ms each), job still running
+  5735.690 ms  TripPlanner  job 58    WORKING    part 3 of 3 done (10 ms each), job still running
+  5735.714 ms  TripPlanner  job 58    FINISHED   response 35.714 ms, deadline 100 ms: MET
+  5750.016 ms  DoorStatus   job 116   STARTED    released at 5750.000 ms, start delay 0.016 ms
+  5754.542 ms  DoorStatus   msg 128   CREATED    ROUTINE status message, event at 5754.530 ms
+  5754.639 ms  Link         msg 128   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5754.715 ms  DoorStatus   job 116   FINISHED   response 4.715 ms, deadline 50 ms: MET
+  5764.772 ms  Link         msg 128   SENT       10.000 ms transmission finished
+  5764.864 ms  DoorMotor    msg 128   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  5800.018 ms  DoorStatus   job 117   STARTED    released at 5800.000 ms, start delay 0.018 ms
+  5804.312 ms  DoorStatus   msg 129   CREATED    ROUTINE status message, event at 5804.299 ms
+  5804.409 ms  Link         msg 129   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5804.485 ms  DoorStatus   job 117   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  5804.558 ms  TripPlanner  job 59    STARTED    released at 5800.000 ms, start delay 4.558 ms
+  5814.540 ms  Link         msg 129   SENT       10.000 ms transmission finished
+  5814.632 ms  DoorMotor    msg 129   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5815.261 ms  TripPlanner  job 59    WORKING    part 1 of 3 done (10 ms each), job still running
+  5825.460 ms  TripPlanner  job 59    WORKING    part 2 of 3 done (10 ms each), job still running
+  5835.740 ms  TripPlanner  job 59    WORKING    part 3 of 3 done (10 ms each), job still running
+  5835.764 ms  TripPlanner  job 59    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  5850.018 ms  DoorStatus   job 118   STARTED    released at 5850.000 ms, start delay 0.018 ms
+  5854.493 ms  DoorStatus   msg 130   CREATED    ROUTINE status message, event at 5854.480 ms
+  5854.589 ms  Link         msg 130   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5854.665 ms  DoorStatus   job 118   FINISHED   response 4.665 ms, deadline 50 ms: MET
+  5864.720 ms  Link         msg 130   SENT       10.000 ms transmission finished
+  5864.812 ms  DoorMotor    msg 130   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  5900.019 ms  DoorStatus   job 119   STARTED    released at 5900.000 ms, start delay 0.019 ms
+  5904.313 ms  DoorStatus   msg 131   CREATED    ROUTINE status message, event at 5904.300 ms
+  5904.410 ms  Link         msg 131   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5904.486 ms  DoorStatus   job 119   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  5904.559 ms  TripPlanner  job 60    STARTED    released at 5900.000 ms, start delay 4.559 ms
+  5914.541 ms  Link         msg 131   SENT       10.000 ms transmission finished
+  5914.633 ms  DoorMotor    msg 131   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  5915.180 ms  TripPlanner  job 60    WORKING    part 1 of 3 done (10 ms each), job still running
+  5925.430 ms  TripPlanner  job 60    WORKING    part 2 of 3 done (10 ms each), job still running
+  5935.628 ms  TripPlanner  job 60    WORKING    part 3 of 3 done (10 ms each), job still running
+  5935.652 ms  TripPlanner  job 60    FINISHED   response 35.652 ms, deadline 100 ms: MET
+  5950.017 ms  DoorStatus   job 120   STARTED    released at 5950.000 ms, start delay 0.017 ms
+  5954.543 ms  DoorStatus   msg 132   CREATED    ROUTINE status message, event at 5954.530 ms
+  5954.639 ms  Link         msg 132   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  5954.715 ms  DoorStatus   job 120   FINISHED   response 4.715 ms, deadline 50 ms: MET
+  5964.770 ms  Link         msg 132   SENT       10.000 ms transmission finished
+  5964.862 ms  DoorMotor    msg 132   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6000.021 ms  DoorStatus   job 121   STARTED    released at 6000.000 ms, start delay 0.021 ms
+  6004.315 ms  DoorStatus   msg 133   CREATED    ROUTINE status message, event at 6004.302 ms
+  6004.411 ms  Link         msg 133   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6004.487 ms  DoorStatus   job 121   FINISHED   response 4.487 ms, deadline 50 ms: MET
+  6004.561 ms  TripPlanner  job 61    STARTED    released at 6000.000 ms, start delay 4.561 ms
+  6014.542 ms  Link         msg 133   SENT       10.000 ms transmission finished
+  6014.634 ms  DoorMotor    msg 133   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6015.126 ms  Obstruction  job 13    STARTED    detected at 6015.032 ms, start delay 0.094 ms
+  6015.163 ms  Obstruction  msg 134   CREATED    URGENT stop-door alert, obstruction detected at 6015.032 ms
+  6015.205 ms  Obstruction  job 13    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  6015.298 ms  Link         msg 134   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  6015.585 ms  TripPlanner  job 61    WORKING    part 1 of 3 done (10 ms each), job still running
+  6025.429 ms  Link         msg 134   SENT       10.000 ms transmission finished
+  6025.515 ms  DoorMotor    msg 134   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  6026.231 ms  TripPlanner  job 61    WORKING    part 2 of 3 done (10 ms each), job still running
+  6036.511 ms  TripPlanner  job 61    WORKING    part 3 of 3 done (10 ms each), job still running
+  6036.535 ms  TripPlanner  job 61    FINISHED   response 36.535 ms, deadline 100 ms: MET
+  6050.015 ms  DoorStatus   job 122   STARTED    released at 6050.000 ms, start delay 0.015 ms
+  6054.490 ms  DoorStatus   msg 135   CREATED    ROUTINE status message, event at 6054.477 ms
+  6054.586 ms  Link         msg 135   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6054.663 ms  DoorStatus   job 122   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  6064.718 ms  Link         msg 135   SENT       10.000 ms transmission finished
+  6064.810 ms  DoorMotor    msg 135   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6100.019 ms  DoorStatus   job 123   STARTED    released at 6100.000 ms, start delay 0.019 ms
+  6104.313 ms  DoorStatus   msg 136   CREATED    ROUTINE status message, event at 6104.300 ms
+  6104.409 ms  Link         msg 136   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6104.485 ms  DoorStatus   job 123   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  6104.559 ms  TripPlanner  job 62    STARTED    released at 6100.000 ms, start delay 4.559 ms
+  6114.540 ms  Link         msg 136   SENT       10.000 ms transmission finished
+  6114.632 ms  DoorMotor    msg 136   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6115.180 ms  TripPlanner  job 62    WORKING    part 1 of 3 done (10 ms each), job still running
+  6125.460 ms  TripPlanner  job 62    WORKING    part 2 of 3 done (10 ms each), job still running
+  6135.740 ms  TripPlanner  job 62    WORKING    part 3 of 3 done (10 ms each), job still running
+  6135.764 ms  TripPlanner  job 62    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  6150.018 ms  DoorStatus   job 124   STARTED    released at 6150.000 ms, start delay 0.018 ms
+  6154.493 ms  DoorStatus   msg 137   CREATED    ROUTINE status message, event at 6154.480 ms
+  6154.589 ms  Link         msg 137   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6154.665 ms  DoorStatus   job 124   FINISHED   response 4.665 ms, deadline 50 ms: MET
+  6164.721 ms  Link         msg 137   SENT       10.000 ms transmission finished
+  6164.813 ms  DoorMotor    msg 137   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6200.018 ms  DoorStatus   job 125   STARTED    released at 6200.000 ms, start delay 0.018 ms
+  6204.312 ms  DoorStatus   msg 138   CREATED    ROUTINE status message, event at 6204.300 ms
+  6204.409 ms  Link         msg 138   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6204.485 ms  DoorStatus   job 125   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  6204.558 ms  TripPlanner  job 63    STARTED    released at 6200.000 ms, start delay 4.558 ms
+  6214.540 ms  Link         msg 138   SENT       10.000 ms transmission finished
+  6214.632 ms  DoorMotor    msg 138   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6215.231 ms  TripPlanner  job 63    WORKING    part 1 of 3 done (10 ms each), job still running
+  6225.460 ms  TripPlanner  job 63    WORKING    part 2 of 3 done (10 ms each), job still running
+  6235.740 ms  TripPlanner  job 63    WORKING    part 3 of 3 done (10 ms each), job still running
+  6235.764 ms  TripPlanner  job 63    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  6250.015 ms  DoorStatus   job 126   STARTED    released at 6250.000 ms, start delay 0.015 ms
+  6254.522 ms  DoorStatus   msg 139   CREATED    ROUTINE status message, event at 6254.509 ms
+  6254.618 ms  Link         msg 139   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6254.694 ms  DoorStatus   job 126   FINISHED   response 4.694 ms, deadline 50 ms: MET
+  6264.749 ms  Link         msg 139   SENT       10.000 ms transmission finished
+  6264.841 ms  DoorMotor    msg 139   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6300.018 ms  DoorStatus   job 127   STARTED    released at 6300.000 ms, start delay 0.018 ms
+  6304.312 ms  DoorStatus   msg 140   CREATED    ROUTINE status message, event at 6304.299 ms
+  6304.409 ms  Link         msg 140   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6304.485 ms  DoorStatus   job 127   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  6304.558 ms  TripPlanner  job 64    STARTED    released at 6300.000 ms, start delay 4.558 ms
+  6314.540 ms  Link         msg 140   SENT       10.000 ms transmission finished
+  6314.632 ms  DoorMotor    msg 140   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6315.261 ms  TripPlanner  job 64    WORKING    part 1 of 3 done (10 ms each), job still running
+  6325.541 ms  TripPlanner  job 64    WORKING    part 2 of 3 done (10 ms each), job still running
+  6335.791 ms  TripPlanner  job 64    WORKING    part 3 of 3 done (10 ms each), job still running
+  6335.815 ms  TripPlanner  job 64    FINISHED   response 35.815 ms, deadline 100 ms: MET
+  6350.015 ms  DoorStatus   job 128   STARTED    released at 6350.000 ms, start delay 0.015 ms
+  6354.541 ms  DoorStatus   msg 141   CREATED    ROUTINE status message, event at 6354.528 ms
+  6354.638 ms  Link         msg 141   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6354.714 ms  DoorStatus   job 128   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  6364.769 ms  Link         msg 141   SENT       10.000 ms transmission finished
+  6364.861 ms  DoorMotor    msg 141   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6400.020 ms  DoorStatus   job 129   STARTED    released at 6400.000 ms, start delay 0.020 ms
+  6404.314 ms  DoorStatus   msg 142   CREATED    ROUTINE status message, event at 6404.301 ms
+  6404.411 ms  Link         msg 142   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6404.487 ms  DoorStatus   job 129   FINISHED   response 4.487 ms, deadline 50 ms: MET
+  6404.560 ms  TripPlanner  job 65    STARTED    released at 6400.000 ms, start delay 4.560 ms
+  6414.542 ms  Link         msg 142   SENT       10.000 ms transmission finished
+  6414.634 ms  DoorMotor    msg 142   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6415.263 ms  TripPlanner  job 65    WORKING    part 1 of 3 done (10 ms each), job still running
+  6425.543 ms  TripPlanner  job 65    WORKING    part 2 of 3 done (10 ms each), job still running
+  6435.741 ms  TripPlanner  job 65    WORKING    part 3 of 3 done (10 ms each), job still running
+  6435.765 ms  TripPlanner  job 65    FINISHED   response 35.765 ms, deadline 100 ms: MET
+  6450.015 ms  DoorStatus   job 130   STARTED    released at 6450.000 ms, start delay 0.015 ms
+  6454.490 ms  DoorStatus   msg 143   CREATED    ROUTINE status message, event at 6454.477 ms
+  6454.586 ms  Link         msg 143   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6454.663 ms  DoorStatus   job 130   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  6464.718 ms  Link         msg 143   SENT       10.000 ms transmission finished
+  6464.810 ms  DoorMotor    msg 143   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6500.019 ms  DoorStatus   job 131   STARTED    released at 6500.000 ms, start delay 0.019 ms
+  6504.313 ms  DoorStatus   msg 144   CREATED    ROUTINE status message, event at 6504.301 ms
+  6504.410 ms  Link         msg 144   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6504.486 ms  DoorStatus   job 131   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  6504.559 ms  TripPlanner  job 66    STARTED    released at 6500.000 ms, start delay 4.559 ms
+  6514.541 ms  Link         msg 144   SENT       10.000 ms transmission finished
+  6514.633 ms  DoorMotor    msg 144   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6515.126 ms  Obstruction  job 14    STARTED    detected at 6515.032 ms, start delay 0.094 ms
+  6515.163 ms  Obstruction  msg 145   CREATED    URGENT stop-door alert, obstruction detected at 6515.032 ms
+  6515.205 ms  Obstruction  job 14    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  6515.298 ms  Link         msg 145   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  6515.553 ms  TripPlanner  job 66    WORKING    part 1 of 3 done (10 ms each), job still running
+  6525.429 ms  Link         msg 145   SENT       10.000 ms transmission finished
+  6525.515 ms  DoorMotor    msg 145   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  6526.230 ms  TripPlanner  job 66    WORKING    part 2 of 3 done (10 ms each), job still running
+  6536.479 ms  TripPlanner  job 66    WORKING    part 3 of 3 done (10 ms each), job still running
+  6536.503 ms  TripPlanner  job 66    FINISHED   response 36.503 ms, deadline 100 ms: MET
+  6550.015 ms  DoorStatus   job 132   STARTED    released at 6550.000 ms, start delay 0.015 ms
+  6554.490 ms  DoorStatus   msg 146   CREATED    ROUTINE status message, event at 6554.477 ms
+  6554.586 ms  Link         msg 146   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6554.663 ms  DoorStatus   job 132   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  6564.718 ms  Link         msg 146   SENT       10.000 ms transmission finished
+  6564.810 ms  DoorMotor    msg 146   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6600.018 ms  DoorStatus   job 133   STARTED    released at 6600.000 ms, start delay 0.018 ms
+  6604.312 ms  DoorStatus   msg 147   CREATED    ROUTINE status message, event at 6604.299 ms
+  6604.409 ms  Link         msg 147   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6604.485 ms  DoorStatus   job 133   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  6604.558 ms  TripPlanner  job 67    STARTED    released at 6600.000 ms, start delay 4.558 ms
+  6614.540 ms  Link         msg 147   SENT       10.000 ms transmission finished
+  6614.632 ms  DoorMotor    msg 147   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6615.210 ms  TripPlanner  job 67    WORKING    part 1 of 3 done (10 ms each), job still running
+  6625.490 ms  TripPlanner  job 67    WORKING    part 2 of 3 done (10 ms each), job still running
+  6635.689 ms  TripPlanner  job 67    WORKING    part 3 of 3 done (10 ms each), job still running
+  6635.713 ms  TripPlanner  job 67    FINISHED   response 35.713 ms, deadline 100 ms: MET
+  6650.017 ms  DoorStatus   job 134   STARTED    released at 6650.000 ms, start delay 0.017 ms
+  6654.492 ms  DoorStatus   msg 148   CREATED    ROUTINE status message, event at 6654.479 ms
+  6654.589 ms  Link         msg 148   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6654.665 ms  DoorStatus   job 134   FINISHED   response 4.665 ms, deadline 50 ms: MET
+  6664.722 ms  Link         msg 148   SENT       10.000 ms transmission finished
+  6664.814 ms  DoorMotor    msg 148   HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  6700.020 ms  DoorStatus   job 135   STARTED    released at 6700.000 ms, start delay 0.020 ms
+  6704.315 ms  DoorStatus   msg 149   CREATED    ROUTINE status message, event at 6704.302 ms
+  6704.411 ms  Link         msg 149   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6704.487 ms  DoorStatus   job 135   FINISHED   response 4.487 ms, deadline 50 ms: MET
+  6704.561 ms  TripPlanner  job 68    STARTED    released at 6700.000 ms, start delay 4.561 ms
+  6714.542 ms  Link         msg 149   SENT       10.000 ms transmission finished
+  6714.634 ms  DoorMotor    msg 149   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6715.264 ms  TripPlanner  job 68    WORKING    part 1 of 3 done (10 ms each), job still running
+  6725.493 ms  TripPlanner  job 68    WORKING    part 2 of 3 done (10 ms each), job still running
+  6735.773 ms  TripPlanner  job 68    WORKING    part 3 of 3 done (10 ms each), job still running
+  6735.797 ms  TripPlanner  job 68    FINISHED   response 35.797 ms, deadline 100 ms: MET
+  6750.016 ms  DoorStatus   job 136   STARTED    released at 6750.000 ms, start delay 0.016 ms
+  6754.524 ms  DoorStatus   msg 150   CREATED    ROUTINE status message, event at 6754.511 ms
+  6754.620 ms  Link         msg 150   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6754.696 ms  DoorStatus   job 136   FINISHED   response 4.696 ms, deadline 50 ms: MET
+  6764.751 ms  Link         msg 150   SENT       10.000 ms transmission finished
+  6764.843 ms  DoorMotor    msg 150   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  6800.020 ms  DoorStatus   job 137   STARTED    released at 6800.000 ms, start delay 0.020 ms
+  6804.314 ms  DoorStatus   msg 151   CREATED    ROUTINE status message, event at 6804.301 ms
+  6804.411 ms  Link         msg 151   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6804.487 ms  DoorStatus   job 137   FINISHED   response 4.487 ms, deadline 50 ms: MET
+  6804.560 ms  TripPlanner  job 69    STARTED    released at 6800.000 ms, start delay 4.560 ms
+  6814.542 ms  Link         msg 151   SENT       10.000 ms transmission finished
+  6814.634 ms  DoorMotor    msg 151   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6815.232 ms  TripPlanner  job 69    WORKING    part 1 of 3 done (10 ms each), job still running
+  6825.482 ms  TripPlanner  job 69    WORKING    part 2 of 3 done (10 ms each), job still running
+  6835.762 ms  TripPlanner  job 69    WORKING    part 3 of 3 done (10 ms each), job still running
+  6835.786 ms  TripPlanner  job 69    FINISHED   response 35.786 ms, deadline 100 ms: MET
+  6850.016 ms  DoorStatus   job 138   STARTED    released at 6850.000 ms, start delay 0.016 ms
+  6854.542 ms  DoorStatus   msg 152   CREATED    ROUTINE status message, event at 6854.529 ms
+  6854.638 ms  Link         msg 152   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6854.714 ms  DoorStatus   job 138   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  6864.771 ms  Link         msg 152   SENT       10.000 ms transmission finished
+  6864.863 ms  DoorMotor    msg 152   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  6900.021 ms  DoorStatus   job 139   STARTED    released at 6900.000 ms, start delay 0.021 ms
+  6904.315 ms  DoorStatus   msg 153   CREATED    ROUTINE status message, event at 6904.302 ms
+  6904.412 ms  Link         msg 153   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6904.488 ms  DoorStatus   job 139   FINISHED   response 4.488 ms, deadline 50 ms: MET
+  6904.561 ms  TripPlanner  job 70    STARTED    released at 6900.000 ms, start delay 4.561 ms
+  6914.543 ms  Link         msg 153   SENT       10.000 ms transmission finished
+  6914.635 ms  DoorMotor    msg 153   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  6915.233 ms  TripPlanner  job 70    WORKING    part 1 of 3 done (10 ms each), job still running
+  6925.462 ms  TripPlanner  job 70    WORKING    part 2 of 3 done (10 ms each), job still running
+  6935.712 ms  TripPlanner  job 70    WORKING    part 3 of 3 done (10 ms each), job still running
+  6935.736 ms  TripPlanner  job 70    FINISHED   response 35.736 ms, deadline 100 ms: MET
+  6950.015 ms  DoorStatus   job 140   STARTED    released at 6950.000 ms, start delay 0.015 ms
+  6954.541 ms  DoorStatus   msg 154   CREATED    ROUTINE status message, event at 6954.528 ms
+  6954.637 ms  Link         msg 154   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  6954.713 ms  DoorStatus   job 140   FINISHED   response 4.713 ms, deadline 50 ms: MET
+  6964.768 ms  Link         msg 154   SENT       10.000 ms transmission finished
+  6964.860 ms  DoorMotor    msg 154   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7000.018 ms  DoorStatus   job 141   STARTED    released at 7000.000 ms, start delay 0.018 ms
+  7004.312 ms  DoorStatus   msg 155   CREATED    ROUTINE status message, event at 7004.299 ms
+  7004.409 ms  Link         msg 155   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7004.485 ms  DoorStatus   job 141   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7004.558 ms  TripPlanner  job 71    STARTED    released at 7000.000 ms, start delay 4.558 ms
+  7014.540 ms  Link         msg 155   SENT       10.000 ms transmission finished
+  7014.632 ms  DoorMotor    msg 155   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7015.126 ms  Obstruction  job 15    STARTED    detected at 7015.032 ms, start delay 0.094 ms
+  7015.163 ms  Obstruction  msg 156   CREATED    URGENT stop-door alert, obstruction detected at 7015.032 ms
+  7015.205 ms  Obstruction  job 15    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  7015.298 ms  Link         msg 156   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  7015.556 ms  TripPlanner  job 71    WORKING    part 1 of 3 done (10 ms each), job still running
+  7025.429 ms  Link         msg 156   SENT       10.000 ms transmission finished
+  7025.754 ms  DoorMotor    msg 156   HANDLED    URGENT, end-to-end 10.722 ms, deadline 30 ms: MET, door action: door stopped and reopened
+  7026.441 ms  TripPlanner  job 71    WORKING    part 2 of 3 done (10 ms each), job still running
+  7036.670 ms  TripPlanner  job 71    WORKING    part 3 of 3 done (10 ms each), job still running
+  7036.694 ms  TripPlanner  job 71    FINISHED   response 36.694 ms, deadline 100 ms: MET
+  7050.015 ms  DoorStatus   job 142   STARTED    released at 7050.000 ms, start delay 0.015 ms
+  7054.541 ms  DoorStatus   msg 157   CREATED    ROUTINE status message, event at 7054.528 ms
+  7054.638 ms  Link         msg 157   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7054.714 ms  DoorStatus   job 142   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  7064.769 ms  Link         msg 157   SENT       10.000 ms transmission finished
+  7064.861 ms  DoorMotor    msg 157   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7100.018 ms  DoorStatus   job 143   STARTED    released at 7100.000 ms, start delay 0.018 ms
+  7104.312 ms  DoorStatus   msg 158   CREATED    ROUTINE status message, event at 7104.300 ms
+  7104.409 ms  Link         msg 158   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7104.485 ms  DoorStatus   job 143   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7104.558 ms  TripPlanner  job 72    STARTED    released at 7100.000 ms, start delay 4.558 ms
+  7114.540 ms  Link         msg 158   SENT       10.000 ms transmission finished
+  7114.632 ms  DoorMotor    msg 158   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7115.231 ms  TripPlanner  job 72    WORKING    part 1 of 3 done (10 ms each), job still running
+  7125.460 ms  TripPlanner  job 72    WORKING    part 2 of 3 done (10 ms each), job still running
+  7135.740 ms  TripPlanner  job 72    WORKING    part 3 of 3 done (10 ms each), job still running
+  7135.764 ms  TripPlanner  job 72    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  7150.018 ms  DoorStatus   job 144   STARTED    released at 7150.000 ms, start delay 0.018 ms
+  7154.499 ms  DoorStatus   msg 159   CREATED    ROUTINE status message, event at 7154.487 ms
+  7154.596 ms  Link         msg 159   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7154.672 ms  DoorStatus   job 144   FINISHED   response 4.672 ms, deadline 50 ms: MET
+  7164.727 ms  Link         msg 159   SENT       10.000 ms transmission finished
+  7164.819 ms  DoorMotor    msg 159   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7200.020 ms  DoorStatus   job 145   STARTED    released at 7200.000 ms, start delay 0.020 ms
+  7204.314 ms  DoorStatus   msg 160   CREATED    ROUTINE status message, event at 7204.301 ms
+  7204.410 ms  Link         msg 160   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7204.486 ms  DoorStatus   job 145   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  7204.560 ms  TripPlanner  job 73    STARTED    released at 7200.000 ms, start delay 4.560 ms
+  7214.541 ms  Link         msg 160   SENT       10.000 ms transmission finished
+  7214.633 ms  DoorMotor    msg 160   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7215.212 ms  TripPlanner  job 73    WORKING    part 1 of 3 done (10 ms each), job still running
+  7225.492 ms  TripPlanner  job 73    WORKING    part 2 of 3 done (10 ms each), job still running
+  7235.721 ms  TripPlanner  job 73    WORKING    part 3 of 3 done (10 ms each), job still running
+  7235.745 ms  TripPlanner  job 73    FINISHED   response 35.745 ms, deadline 100 ms: MET
+  7250.015 ms  DoorStatus   job 146   STARTED    released at 7250.000 ms, start delay 0.015 ms
+  7254.490 ms  DoorStatus   msg 161   CREATED    ROUTINE status message, event at 7254.477 ms
+  7254.586 ms  Link         msg 161   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7254.663 ms  DoorStatus   job 146   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  7264.720 ms  Link         msg 161   SENT       10.000 ms transmission finished
+  7264.812 ms  DoorMotor    msg 161   HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  7300.018 ms  DoorStatus   job 147   STARTED    released at 7300.000 ms, start delay 0.018 ms
+  7304.312 ms  DoorStatus   msg 162   CREATED    ROUTINE status message, event at 7304.299 ms
+  7304.409 ms  Link         msg 162   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7304.485 ms  DoorStatus   job 147   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7304.558 ms  TripPlanner  job 74    STARTED    released at 7300.000 ms, start delay 4.558 ms
+  7314.540 ms  Link         msg 162   SENT       10.000 ms transmission finished
+  7314.632 ms  DoorMotor    msg 162   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7315.210 ms  TripPlanner  job 74    WORKING    part 1 of 3 done (10 ms each), job still running
+  7325.490 ms  TripPlanner  job 74    WORKING    part 2 of 3 done (10 ms each), job still running
+  7335.740 ms  TripPlanner  job 74    WORKING    part 3 of 3 done (10 ms each), job still running
+  7335.764 ms  TripPlanner  job 74    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  7350.015 ms  DoorStatus   job 148   STARTED    released at 7350.000 ms, start delay 0.015 ms
+  7354.451 ms  DoorStatus   msg 163   CREATED    ROUTINE status message, event at 7354.438 ms
+  7354.547 ms  Link         msg 163   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7354.623 ms  DoorStatus   job 148   FINISHED   response 4.623 ms, deadline 50 ms: MET
+  7364.678 ms  Link         msg 163   SENT       10.000 ms transmission finished
+  7364.770 ms  DoorMotor    msg 163   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7400.018 ms  DoorStatus   job 149   STARTED    released at 7400.000 ms, start delay 0.018 ms
+  7404.312 ms  DoorStatus   msg 164   CREATED    ROUTINE status message, event at 7404.299 ms
+  7404.409 ms  Link         msg 164   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7404.485 ms  DoorStatus   job 149   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7404.558 ms  TripPlanner  job 75    STARTED    released at 7400.000 ms, start delay 4.558 ms
+  7414.540 ms  Link         msg 164   SENT       10.000 ms transmission finished
+  7414.632 ms  DoorMotor    msg 164   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7415.210 ms  TripPlanner  job 75    WORKING    part 1 of 3 done (10 ms each), job still running
+  7425.440 ms  TripPlanner  job 75    WORKING    part 2 of 3 done (10 ms each), job still running
+  7435.690 ms  TripPlanner  job 75    WORKING    part 3 of 3 done (10 ms each), job still running
+  7435.714 ms  TripPlanner  job 75    FINISHED   response 35.714 ms, deadline 100 ms: MET
+  7450.015 ms  DoorStatus   job 150   STARTED    released at 7450.000 ms, start delay 0.015 ms
+  7454.494 ms  DoorStatus   msg 165   CREATED    ROUTINE status message, event at 7454.481 ms
+  7454.591 ms  Link         msg 165   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7454.667 ms  DoorStatus   job 150   FINISHED   response 4.667 ms, deadline 50 ms: MET
+  7464.722 ms  Link         msg 165   SENT       10.000 ms transmission finished
+  7464.814 ms  DoorMotor    msg 165   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7500.018 ms  DoorStatus   job 151   STARTED    released at 7500.000 ms, start delay 0.018 ms
+  7504.312 ms  DoorStatus   msg 166   CREATED    ROUTINE status message, event at 7504.299 ms
+  7504.409 ms  Link         msg 166   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7504.485 ms  DoorStatus   job 151   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7504.558 ms  TripPlanner  job 76    STARTED    released at 7500.000 ms, start delay 4.558 ms
+  7514.540 ms  Link         msg 166   SENT       10.000 ms transmission finished
+  7514.632 ms  DoorMotor    msg 166   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7515.126 ms  Obstruction  job 16    STARTED    detected at 7515.032 ms, start delay 0.094 ms
+  7515.163 ms  Obstruction  msg 167   CREATED    URGENT stop-door alert, obstruction detected at 7515.032 ms
+  7515.205 ms  Obstruction  job 16    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  7515.298 ms  Link         msg 167   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  7515.634 ms  TripPlanner  job 76    WORKING    part 1 of 3 done (10 ms each), job still running
+  7525.429 ms  Link         msg 167   SENT       10.000 ms transmission finished
+  7525.515 ms  DoorMotor    msg 167   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  7526.310 ms  TripPlanner  job 76    WORKING    part 2 of 3 done (10 ms each), job still running
+  7536.590 ms  TripPlanner  job 76    WORKING    part 3 of 3 done (10 ms each), job still running
+  7536.614 ms  TripPlanner  job 76    FINISHED   response 36.614 ms, deadline 100 ms: MET
+  7550.016 ms  DoorStatus   job 152   STARTED    released at 7550.000 ms, start delay 0.016 ms
+  7554.451 ms  DoorStatus   msg 168   CREATED    ROUTINE status message, event at 7554.439 ms
+  7554.548 ms  Link         msg 168   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7554.624 ms  DoorStatus   job 152   FINISHED   response 4.624 ms, deadline 50 ms: MET
+  7564.679 ms  Link         msg 168   SENT       10.000 ms transmission finished
+  7564.771 ms  DoorMotor    msg 168   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7600.019 ms  DoorStatus   job 153   STARTED    released at 7600.000 ms, start delay 0.019 ms
+  7604.313 ms  DoorStatus   msg 169   CREATED    ROUTINE status message, event at 7604.300 ms
+  7604.409 ms  Link         msg 169   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7604.485 ms  DoorStatus   job 153   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7604.559 ms  TripPlanner  job 77    STARTED    released at 7600.000 ms, start delay 4.559 ms
+  7614.540 ms  Link         msg 169   SENT       10.000 ms transmission finished
+  7614.632 ms  DoorMotor    msg 169   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7615.262 ms  TripPlanner  job 77    WORKING    part 1 of 3 done (10 ms each), job still running
+  7625.511 ms  TripPlanner  job 77    WORKING    part 2 of 3 done (10 ms each), job still running
+  7635.791 ms  TripPlanner  job 77    WORKING    part 3 of 3 done (10 ms each), job still running
+  7635.815 ms  TripPlanner  job 77    FINISHED   response 35.815 ms, deadline 100 ms: MET
+  7650.018 ms  DoorStatus   job 154   STARTED    released at 7650.000 ms, start delay 0.018 ms
+  7654.544 ms  DoorStatus   msg 170   CREATED    ROUTINE status message, event at 7654.531 ms
+  7654.640 ms  Link         msg 170   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7654.717 ms  DoorStatus   job 154   FINISHED   response 4.717 ms, deadline 50 ms: MET
+  7664.774 ms  Link         msg 170   SENT       10.000 ms transmission finished
+  7664.866 ms  DoorMotor    msg 170   HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  7700.018 ms  DoorStatus   job 155   STARTED    released at 7700.000 ms, start delay 0.018 ms
+  7704.313 ms  DoorStatus   msg 171   CREATED    ROUTINE status message, event at 7704.300 ms
+  7704.409 ms  Link         msg 171   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7704.485 ms  DoorStatus   job 155   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7704.559 ms  TripPlanner  job 78    STARTED    released at 7700.000 ms, start delay 4.559 ms
+  7714.540 ms  Link         msg 171   SENT       10.000 ms transmission finished
+  7714.632 ms  DoorMotor    msg 171   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7715.231 ms  TripPlanner  job 78    WORKING    part 1 of 3 done (10 ms each), job still running
+  7725.480 ms  TripPlanner  job 78    WORKING    part 2 of 3 done (10 ms each), job still running
+  7735.679 ms  TripPlanner  job 78    WORKING    part 3 of 3 done (10 ms each), job still running
+  7735.703 ms  TripPlanner  job 78    FINISHED   response 35.703 ms, deadline 100 ms: MET
+  7750.015 ms  DoorStatus   job 156   STARTED    released at 7750.000 ms, start delay 0.015 ms
+  7754.541 ms  DoorStatus   msg 172   CREATED    ROUTINE status message, event at 7754.529 ms
+  7754.638 ms  Link         msg 172   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7754.714 ms  DoorStatus   job 156   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  7764.769 ms  Link         msg 172   SENT       10.000 ms transmission finished
+  7764.861 ms  DoorMotor    msg 172   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7800.018 ms  DoorStatus   job 157   STARTED    released at 7800.000 ms, start delay 0.018 ms
+  7804.312 ms  DoorStatus   msg 173   CREATED    ROUTINE status message, event at 7804.299 ms
+  7804.409 ms  Link         msg 173   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7804.485 ms  DoorStatus   job 157   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  7804.558 ms  TripPlanner  job 79    STARTED    released at 7800.000 ms, start delay 4.558 ms
+  7814.540 ms  Link         msg 173   SENT       10.000 ms transmission finished
+  7814.632 ms  DoorMotor    msg 173   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  7815.265 ms  TripPlanner  job 79    WORKING    part 1 of 3 done (10 ms each), job still running
+  7825.545 ms  TripPlanner  job 79    WORKING    part 2 of 3 done (10 ms each), job still running
+  7835.795 ms  TripPlanner  job 79    WORKING    part 3 of 3 done (10 ms each), job still running
+  7835.819 ms  TripPlanner  job 79    FINISHED   response 35.819 ms, deadline 100 ms: MET
+  7850.015 ms  DoorStatus   job 158   STARTED    released at 7850.000 ms, start delay 0.015 ms
+  7854.547 ms  DoorStatus   msg 174   CREATED    ROUTINE status message, event at 7854.534 ms
+  7854.643 ms  Link         msg 174   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7854.719 ms  DoorStatus   job 158   FINISHED   response 4.719 ms, deadline 50 ms: MET
+  7864.774 ms  Link         msg 174   SENT       10.000 ms transmission finished
+  7864.866 ms  DoorMotor    msg 174   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7900.020 ms  DoorStatus   job 159   STARTED    released at 7900.000 ms, start delay 0.020 ms
+  7904.314 ms  DoorStatus   msg 175   CREATED    ROUTINE status message, event at 7904.301 ms
+  7904.410 ms  Link         msg 175   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7904.486 ms  DoorStatus   job 159   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  7904.560 ms  TripPlanner  job 80    STARTED    released at 7900.000 ms, start delay 4.560 ms
+  7914.541 ms  Link         msg 175   SENT       10.000 ms transmission finished
+  7914.633 ms  DoorMotor    msg 175   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  7915.232 ms  TripPlanner  job 80    WORKING    part 1 of 3 done (10 ms each), job still running
+  7925.512 ms  TripPlanner  job 80    WORKING    part 2 of 3 done (10 ms each), job still running
+  7935.690 ms  TripPlanner  job 80    WORKING    part 3 of 3 done (10 ms each), job still running
+  7935.714 ms  TripPlanner  job 80    FINISHED   response 35.714 ms, deadline 100 ms: MET
+  7950.015 ms  DoorStatus   job 160   STARTED    released at 7950.000 ms, start delay 0.015 ms
+  7954.541 ms  DoorStatus   msg 176   CREATED    ROUTINE status message, event at 7954.528 ms
+  7954.638 ms  Link         msg 176   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  7954.714 ms  DoorStatus   job 160   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  7964.769 ms  Link         msg 176   SENT       10.000 ms transmission finished
+  7964.861 ms  DoorMotor    msg 176   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8000.020 ms  DoorStatus   job 161   STARTED    released at 8000.000 ms, start delay 0.020 ms
+  8004.314 ms  DoorStatus   msg 177   CREATED    ROUTINE status message, event at 8004.301 ms
+  8004.411 ms  Link         msg 177   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8004.487 ms  DoorStatus   job 161   FINISHED   response 4.487 ms, deadline 50 ms: MET
+  8004.560 ms  TripPlanner  job 81    STARTED    released at 8000.000 ms, start delay 4.560 ms
+  8014.542 ms  Link         msg 177   SENT       10.000 ms transmission finished
+  8014.634 ms  DoorMotor    msg 177   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8015.126 ms  Obstruction  job 17    STARTED    detected at 8015.032 ms, start delay 0.094 ms
+  8015.163 ms  Obstruction  msg 178   CREATED    URGENT stop-door alert, obstruction detected at 8015.032 ms
+  8015.205 ms  Obstruction  job 17    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  8015.298 ms  Link         msg 178   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  8015.597 ms  TripPlanner  job 81    WORKING    part 1 of 3 done (10 ms each), job still running
+  8025.429 ms  Link         msg 178   SENT       10.000 ms transmission finished
+  8025.515 ms  DoorMotor    msg 178   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  8026.203 ms  TripPlanner  job 81    WORKING    part 2 of 3 done (10 ms each), job still running
+  8036.483 ms  TripPlanner  job 81    WORKING    part 3 of 3 done (10 ms each), job still running
+  8036.507 ms  TripPlanner  job 81    FINISHED   response 36.507 ms, deadline 100 ms: MET
+  8050.015 ms  DoorStatus   job 162   STARTED    released at 8050.000 ms, start delay 0.015 ms
+  8054.439 ms  DoorStatus   msg 179   CREATED    ROUTINE status message, event at 8054.426 ms
+  8054.535 ms  Link         msg 179   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8054.611 ms  DoorStatus   job 162   FINISHED   response 4.611 ms, deadline 50 ms: MET
+  8064.666 ms  Link         msg 179   SENT       10.000 ms transmission finished
+  8064.758 ms  DoorMotor    msg 179   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  8100.018 ms  DoorStatus   job 163   STARTED    released at 8100.000 ms, start delay 0.018 ms
+  8104.312 ms  DoorStatus   msg 180   CREATED    ROUTINE status message, event at 8104.299 ms
+  8104.409 ms  Link         msg 180   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8104.485 ms  DoorStatus   job 163   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8104.558 ms  TripPlanner  job 82    STARTED    released at 8100.000 ms, start delay 4.558 ms
+  8114.540 ms  Link         msg 180   SENT       10.000 ms transmission finished
+  8114.632 ms  DoorMotor    msg 180   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8115.230 ms  TripPlanner  job 82    WORKING    part 1 of 3 done (10 ms each), job still running
+  8125.510 ms  TripPlanner  job 82    WORKING    part 2 of 3 done (10 ms each), job still running
+  8135.740 ms  TripPlanner  job 82    WORKING    part 3 of 3 done (10 ms each), job still running
+  8135.764 ms  TripPlanner  job 82    FINISHED   response 35.764 ms, deadline 100 ms: MET
+  8150.015 ms  DoorStatus   job 164   STARTED    released at 8150.000 ms, start delay 0.015 ms
+  8154.522 ms  DoorStatus   msg 181   CREATED    ROUTINE status message, event at 8154.509 ms
+  8154.619 ms  Link         msg 181   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8154.695 ms  DoorStatus   job 164   FINISHED   response 4.695 ms, deadline 50 ms: MET
+  8164.750 ms  Link         msg 181   SENT       10.000 ms transmission finished
+  8164.842 ms  DoorMotor    msg 181   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8200.018 ms  DoorStatus   job 165   STARTED    released at 8200.000 ms, start delay 0.018 ms
+  8204.312 ms  DoorStatus   msg 182   CREATED    ROUTINE status message, event at 8204.299 ms
+  8204.409 ms  Link         msg 182   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8204.485 ms  DoorStatus   job 165   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8204.558 ms  TripPlanner  job 83    STARTED    released at 8200.000 ms, start delay 4.558 ms
+  8214.540 ms  Link         msg 182   SENT       10.000 ms transmission finished
+  8214.632 ms  DoorMotor    msg 182   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8215.265 ms  TripPlanner  job 83    WORKING    part 1 of 3 done (10 ms each), job still running
+  8225.545 ms  TripPlanner  job 83    WORKING    part 2 of 3 done (10 ms each), job still running
+  8235.795 ms  TripPlanner  job 83    WORKING    part 3 of 3 done (10 ms each), job still running
+  8235.819 ms  TripPlanner  job 83    FINISHED   response 35.819 ms, deadline 100 ms: MET
+  8250.015 ms  DoorStatus   job 166   STARTED    released at 8250.000 ms, start delay 0.015 ms
+  8254.541 ms  DoorStatus   msg 183   CREATED    ROUTINE status message, event at 8254.528 ms
+  8254.637 ms  Link         msg 183   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8254.713 ms  DoorStatus   job 166   FINISHED   response 4.713 ms, deadline 50 ms: MET
+  8264.771 ms  Link         msg 183   SENT       10.000 ms transmission finished
+  8264.863 ms  DoorMotor    msg 183   HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  8300.018 ms  DoorStatus   job 167   STARTED    released at 8300.000 ms, start delay 0.018 ms
+  8304.312 ms  DoorStatus   msg 184   CREATED    ROUTINE status message, event at 8304.299 ms
+  8304.409 ms  Link         msg 184   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8304.485 ms  DoorStatus   job 167   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8304.558 ms  TripPlanner  job 84    STARTED    released at 8300.000 ms, start delay 4.558 ms
+  8314.540 ms  Link         msg 184   SENT       10.000 ms transmission finished
+  8314.632 ms  DoorMotor    msg 184   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8315.235 ms  TripPlanner  job 84    WORKING    part 1 of 3 done (10 ms each), job still running
+  8325.515 ms  TripPlanner  job 84    WORKING    part 2 of 3 done (10 ms each), job still running
+  8335.744 ms  TripPlanner  job 84    WORKING    part 3 of 3 done (10 ms each), job still running
+  8335.768 ms  TripPlanner  job 84    FINISHED   response 35.768 ms, deadline 100 ms: MET
+  8350.015 ms  DoorStatus   job 168   STARTED    released at 8350.000 ms, start delay 0.015 ms
+  8354.545 ms  DoorStatus   msg 185   CREATED    ROUTINE status message, event at 8354.532 ms
+  8354.642 ms  Link         msg 185   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8354.718 ms  DoorStatus   job 168   FINISHED   response 4.718 ms, deadline 50 ms: MET
+  8364.773 ms  Link         msg 185   SENT       10.000 ms transmission finished
+  8364.865 ms  DoorMotor    msg 185   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8400.018 ms  DoorStatus   job 169   STARTED    released at 8400.000 ms, start delay 0.018 ms
+  8404.312 ms  DoorStatus   msg 186   CREATED    ROUTINE status message, event at 8404.299 ms
+  8404.409 ms  Link         msg 186   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8404.485 ms  DoorStatus   job 169   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8404.558 ms  TripPlanner  job 85    STARTED    released at 8400.000 ms, start delay 4.558 ms
+  8414.540 ms  Link         msg 186   SENT       10.000 ms transmission finished
+  8414.632 ms  DoorMotor    msg 186   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8415.235 ms  TripPlanner  job 85    WORKING    part 1 of 3 done (10 ms each), job still running
+  8425.464 ms  TripPlanner  job 85    WORKING    part 2 of 3 done (10 ms each), job still running
+  8435.693 ms  TripPlanner  job 85    WORKING    part 3 of 3 done (10 ms each), job still running
+  8435.717 ms  TripPlanner  job 85    FINISHED   response 35.717 ms, deadline 100 ms: MET
+  8450.015 ms  DoorStatus   job 170   STARTED    released at 8450.000 ms, start delay 0.015 ms
+  8454.541 ms  DoorStatus   msg 187   CREATED    ROUTINE status message, event at 8454.528 ms
+  8454.637 ms  Link         msg 187   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8454.713 ms  DoorStatus   job 170   FINISHED   response 4.713 ms, deadline 50 ms: MET
+  8464.770 ms  Link         msg 187   SENT       10.000 ms transmission finished
+  8464.862 ms  DoorMotor    msg 187   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  8500.019 ms  DoorStatus   job 171   STARTED    released at 8500.000 ms, start delay 0.019 ms
+  8504.313 ms  DoorStatus   msg 188   CREATED    ROUTINE status message, event at 8504.300 ms
+  8504.409 ms  Link         msg 188   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8504.485 ms  DoorStatus   job 171   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8504.559 ms  TripPlanner  job 86    STARTED    released at 8500.000 ms, start delay 4.559 ms
+  8514.540 ms  Link         msg 188   SENT       10.000 ms transmission finished
+  8514.632 ms  DoorMotor    msg 188   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  8515.126 ms  Obstruction  job 18    STARTED    detected at 8515.032 ms, start delay 0.094 ms
+  8515.163 ms  Obstruction  msg 189   CREATED    URGENT stop-door alert, obstruction detected at 8515.032 ms
+  8515.205 ms  Obstruction  job 18    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  8515.298 ms  Link         msg 189   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  8515.634 ms  TripPlanner  job 86    WORKING    part 1 of 3 done (10 ms each), job still running
+  8525.429 ms  Link         msg 189   SENT       10.000 ms transmission finished
+  8525.754 ms  DoorMotor    msg 189   HANDLED    URGENT, end-to-end 10.722 ms, deadline 30 ms: MET, door action: door stopped and reopened
+  8526.468 ms  TripPlanner  job 86    WORKING    part 2 of 3 done (10 ms each), job still running
+  8536.717 ms  TripPlanner  job 86    WORKING    part 3 of 3 done (10 ms each), job still running
+  8536.741 ms  TripPlanner  job 86    FINISHED   response 36.741 ms, deadline 100 ms: MET
+  8550.015 ms  DoorStatus   job 172   STARTED    released at 8550.000 ms, start delay 0.015 ms
+  8554.541 ms  DoorStatus   msg 190   CREATED    ROUTINE status message, event at 8554.528 ms
+  8554.638 ms  Link         msg 190   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8554.714 ms  DoorStatus   job 172   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  8564.769 ms  Link         msg 190   SENT       10.000 ms transmission finished
+  8564.861 ms  DoorMotor    msg 190   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8600.018 ms  DoorStatus   job 173   STARTED    released at 8600.000 ms, start delay 0.018 ms
+  8604.312 ms  DoorStatus   msg 191   CREATED    ROUTINE status message, event at 8604.300 ms
+  8604.409 ms  Link         msg 191   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8604.485 ms  DoorStatus   job 173   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8604.558 ms  TripPlanner  job 87    STARTED    released at 8600.000 ms, start delay 4.558 ms
+  8614.540 ms  Link         msg 191   SENT       10.000 ms transmission finished
+  8614.632 ms  DoorMotor    msg 191   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  8615.265 ms  TripPlanner  job 87    WORKING    part 1 of 3 done (10 ms each), job still running
+  8625.495 ms  TripPlanner  job 87    WORKING    part 2 of 3 done (10 ms each), job still running
+  8635.693 ms  TripPlanner  job 87    WORKING    part 3 of 3 done (10 ms each), job still running
+  8635.717 ms  TripPlanner  job 87    FINISHED   response 35.717 ms, deadline 100 ms: MET
+  8650.016 ms  DoorStatus   job 174   STARTED    released at 8650.000 ms, start delay 0.016 ms
+  8654.542 ms  DoorStatus   msg 192   CREATED    ROUTINE status message, event at 8654.529 ms
+  8654.638 ms  Link         msg 192   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8654.714 ms  DoorStatus   job 174   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  8664.769 ms  Link         msg 192   SENT       10.000 ms transmission finished
+  8664.861 ms  DoorMotor    msg 192   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  8700.018 ms  DoorStatus   job 175   STARTED    released at 8700.000 ms, start delay 0.018 ms
+  8704.319 ms  DoorStatus   msg 193   CREATED    ROUTINE status message, event at 8704.306 ms
+  8704.415 ms  Link         msg 193   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8704.491 ms  DoorStatus   job 175   FINISHED   response 4.491 ms, deadline 50 ms: MET
+  8704.565 ms  TripPlanner  job 88    STARTED    released at 8700.000 ms, start delay 4.565 ms
+  8714.546 ms  Link         msg 193   SENT       10.000 ms transmission finished
+  8714.638 ms  DoorMotor    msg 193   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  8715.217 ms  TripPlanner  job 88    WORKING    part 1 of 3 done (10 ms each), job still running
+  8725.417 ms  TripPlanner  job 88    WORKING    part 2 of 3 done (10 ms each), job still running
+  8735.666 ms  TripPlanner  job 88    WORKING    part 3 of 3 done (10 ms each), job still running
+  8735.690 ms  TripPlanner  job 88    FINISHED   response 35.690 ms, deadline 100 ms: MET
+  8750.015 ms  DoorStatus   job 176   STARTED    released at 8750.000 ms, start delay 0.015 ms
+  8754.545 ms  DoorStatus   msg 194   CREATED    ROUTINE status message, event at 8754.532 ms
+  8754.642 ms  Link         msg 194   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8754.718 ms  DoorStatus   job 176   FINISHED   response 4.718 ms, deadline 50 ms: MET
+  8764.775 ms  Link         msg 194   SENT       10.000 ms transmission finished
+  8764.867 ms  DoorMotor    msg 194   HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  8800.019 ms  DoorStatus   job 177   STARTED    released at 8800.000 ms, start delay 0.019 ms
+  8804.313 ms  DoorStatus   msg 195   CREATED    ROUTINE status message, event at 8804.300 ms
+  8804.410 ms  Link         msg 195   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8804.486 ms  DoorStatus   job 177   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  8804.559 ms  TripPlanner  job 89    STARTED    released at 8800.000 ms, start delay 4.559 ms
+  8814.541 ms  Link         msg 195   SENT       10.000 ms transmission finished
+  8814.633 ms  DoorMotor    msg 195   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8815.243 ms  TripPlanner  job 89    WORKING    part 1 of 3 done (10 ms each), job still running
+  8825.493 ms  TripPlanner  job 89    WORKING    part 2 of 3 done (10 ms each), job still running
+  8835.691 ms  TripPlanner  job 89    WORKING    part 3 of 3 done (10 ms each), job still running
+  8835.715 ms  TripPlanner  job 89    FINISHED   response 35.715 ms, deadline 100 ms: MET
+  8850.017 ms  DoorStatus   job 178   STARTED    released at 8850.000 ms, start delay 0.017 ms
+  8854.543 ms  DoorStatus   msg 196   CREATED    ROUTINE status message, event at 8854.531 ms
+  8854.640 ms  Link         msg 196   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8854.716 ms  DoorStatus   job 178   FINISHED   response 4.716 ms, deadline 50 ms: MET
+  8864.773 ms  Link         msg 196   SENT       10.000 ms transmission finished
+  8864.865 ms  DoorMotor    msg 196   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  8900.018 ms  DoorStatus   job 179   STARTED    released at 8900.000 ms, start delay 0.018 ms
+  8904.312 ms  DoorStatus   msg 197   CREATED    ROUTINE status message, event at 8904.299 ms
+  8904.409 ms  Link         msg 197   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8904.485 ms  DoorStatus   job 179   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  8904.558 ms  TripPlanner  job 90    STARTED    released at 8900.000 ms, start delay 4.558 ms
+  8914.540 ms  Link         msg 197   SENT       10.000 ms transmission finished
+  8914.632 ms  DoorMotor    msg 197   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  8915.210 ms  TripPlanner  job 90    WORKING    part 1 of 3 done (10 ms each), job still running
+  8925.459 ms  TripPlanner  job 90    WORKING    part 2 of 3 done (10 ms each), job still running
+  8935.709 ms  TripPlanner  job 90    WORKING    part 3 of 3 done (10 ms each), job still running
+  8935.733 ms  TripPlanner  job 90    FINISHED   response 35.733 ms, deadline 100 ms: MET
+  8950.018 ms  DoorStatus   job 180   STARTED    released at 8950.000 ms, start delay 0.018 ms
+  8954.544 ms  DoorStatus   msg 198   CREATED    ROUTINE status message, event at 8954.531 ms
+  8954.640 ms  Link         msg 198   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  8954.716 ms  DoorStatus   job 180   FINISHED   response 4.716 ms, deadline 50 ms: MET
+  8964.771 ms  Link         msg 198   SENT       10.000 ms transmission finished
+  8964.863 ms  DoorMotor    msg 198   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  9000.018 ms  DoorStatus   job 181   STARTED    released at 9000.000 ms, start delay 0.018 ms
+  9004.312 ms  DoorStatus   msg 199   CREATED    ROUTINE status message, event at 9004.299 ms
+  9004.409 ms  Link         msg 199   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9004.485 ms  DoorStatus   job 181   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  9004.558 ms  TripPlanner  job 91    STARTED    released at 9000.000 ms, start delay 4.558 ms
+  9014.540 ms  Link         msg 199   SENT       10.000 ms transmission finished
+  9014.632 ms  DoorMotor    msg 199   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9015.126 ms  Obstruction  job 19    STARTED    detected at 9015.032 ms, start delay 0.094 ms
+  9015.163 ms  Obstruction  msg 200   CREATED    URGENT stop-door alert, obstruction detected at 9015.032 ms
+  9015.205 ms  Obstruction  job 19    FINISHED   alert queued 0.173 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  9015.298 ms  Link         msg 200   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  9015.603 ms  TripPlanner  job 91    WORKING    part 1 of 3 done (10 ms each), job still running
+  9025.429 ms  Link         msg 200   SENT       10.000 ms transmission finished
+  9025.515 ms  DoorMotor    msg 200   HANDLED    URGENT, end-to-end 10.483 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  9026.260 ms  TripPlanner  job 91    WORKING    part 2 of 3 done (10 ms each), job still running
+  9036.471 ms  TripPlanner  job 91    WORKING    part 3 of 3 done (10 ms each), job still running
+  9036.495 ms  TripPlanner  job 91    FINISHED   response 36.495 ms, deadline 100 ms: MET
+  9050.015 ms  DoorStatus   job 182   STARTED    released at 9050.000 ms, start delay 0.015 ms
+  9054.490 ms  DoorStatus   msg 201   CREATED    ROUTINE status message, event at 9054.477 ms
+  9054.586 ms  Link         msg 201   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9054.663 ms  DoorStatus   job 182   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  9064.720 ms  Link         msg 201   SENT       10.000 ms transmission finished
+  9064.812 ms  DoorMotor    msg 201   HANDLED    ROUTINE, end-to-end 10.335 ms, deadline 100 ms: MET, door action: status light updated
+  9100.018 ms  DoorStatus   job 183   STARTED    released at 9100.000 ms, start delay 0.018 ms
+  9104.312 ms  DoorStatus   msg 202   CREATED    ROUTINE status message, event at 9104.299 ms
+  9104.409 ms  Link         msg 202   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9104.485 ms  DoorStatus   job 183   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  9104.558 ms  TripPlanner  job 92    STARTED    released at 9100.000 ms, start delay 4.558 ms
+  9114.540 ms  Link         msg 202   SENT       10.000 ms transmission finished
+  9114.632 ms  DoorMotor    msg 202   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9115.261 ms  TripPlanner  job 92    WORKING    part 1 of 3 done (10 ms each), job still running
+  9125.459 ms  TripPlanner  job 92    WORKING    part 2 of 3 done (10 ms each), job still running
+  9135.658 ms  TripPlanner  job 92    WORKING    part 3 of 3 done (10 ms each), job still running
+  9135.682 ms  TripPlanner  job 92    FINISHED   response 35.682 ms, deadline 100 ms: MET
+  9150.017 ms  DoorStatus   job 184   STARTED    released at 9150.000 ms, start delay 0.017 ms
+  9154.545 ms  DoorStatus   msg 203   CREATED    ROUTINE status message, event at 9154.532 ms
+  9154.641 ms  Link         msg 203   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9154.717 ms  DoorStatus   job 184   FINISHED   response 4.717 ms, deadline 50 ms: MET
+  9164.774 ms  Link         msg 203   SENT       10.000 ms transmission finished
+  9164.866 ms  DoorMotor    msg 203   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  9200.021 ms  DoorStatus   job 185   STARTED    released at 9200.000 ms, start delay 0.021 ms
+  9204.315 ms  DoorStatus   msg 204   CREATED    ROUTINE status message, event at 9204.302 ms
+  9204.412 ms  Link         msg 204   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9204.488 ms  DoorStatus   job 185   FINISHED   response 4.488 ms, deadline 50 ms: MET
+  9204.561 ms  TripPlanner  job 93    STARTED    released at 9200.000 ms, start delay 4.561 ms
+  9214.543 ms  Link         msg 204   SENT       10.000 ms transmission finished
+  9214.635 ms  DoorMotor    msg 204   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9215.233 ms  TripPlanner  job 93    WORKING    part 1 of 3 done (10 ms each), job still running
+  9225.483 ms  TripPlanner  job 93    WORKING    part 2 of 3 done (10 ms each), job still running
+  9235.712 ms  TripPlanner  job 93    WORKING    part 3 of 3 done (10 ms each), job still running
+  9235.736 ms  TripPlanner  job 93    FINISHED   response 35.736 ms, deadline 100 ms: MET
+  9250.015 ms  DoorStatus   job 186   STARTED    released at 9250.000 ms, start delay 0.015 ms
+  9254.545 ms  DoorStatus   msg 205   CREATED    ROUTINE status message, event at 9254.532 ms
+  9254.642 ms  Link         msg 205   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9254.718 ms  DoorStatus   job 186   FINISHED   response 4.718 ms, deadline 50 ms: MET
+  9264.773 ms  Link         msg 205   SENT       10.000 ms transmission finished
+  9264.865 ms  DoorMotor    msg 205   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9300.018 ms  DoorStatus   job 187   STARTED    released at 9300.000 ms, start delay 0.018 ms
+  9304.312 ms  DoorStatus   msg 206   CREATED    ROUTINE status message, event at 9304.299 ms
+  9304.409 ms  Link         msg 206   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9304.485 ms  DoorStatus   job 187   FINISHED   response 4.485 ms, deadline 50 ms: MET
+  9304.558 ms  TripPlanner  job 94    STARTED    released at 9300.000 ms, start delay 4.558 ms
+  9314.540 ms  Link         msg 206   SENT       10.000 ms transmission finished
+  9314.632 ms  DoorMotor    msg 206   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9315.261 ms  TripPlanner  job 94    WORKING    part 1 of 3 done (10 ms each), job still running
+  9325.490 ms  TripPlanner  job 94    WORKING    part 2 of 3 done (10 ms each), job still running
+  9335.770 ms  TripPlanner  job 94    WORKING    part 3 of 3 done (10 ms each), job still running
+  9335.794 ms  TripPlanner  job 94    FINISHED   response 35.794 ms, deadline 100 ms: MET
+  9350.015 ms  DoorStatus   job 188   STARTED    released at 9350.000 ms, start delay 0.015 ms
+  9354.545 ms  DoorStatus   msg 207   CREATED    ROUTINE status message, event at 9354.532 ms
+  9354.642 ms  Link         msg 207   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9354.718 ms  DoorStatus   job 188   FINISHED   response 4.718 ms, deadline 50 ms: MET
+  9364.773 ms  Link         msg 207   SENT       10.000 ms transmission finished
+  9364.865 ms  DoorMotor    msg 207   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9400.021 ms  DoorStatus   job 189   STARTED    released at 9400.000 ms, start delay 0.021 ms
+  9404.315 ms  DoorStatus   msg 208   CREATED    ROUTINE status message, event at 9404.302 ms
+  9404.412 ms  Link         msg 208   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9404.488 ms  DoorStatus   job 189   FINISHED   response 4.488 ms, deadline 50 ms: MET
+  9404.561 ms  TripPlanner  job 95    STARTED    released at 9400.000 ms, start delay 4.561 ms
+  9414.543 ms  Link         msg 208   SENT       10.000 ms transmission finished
+  9414.635 ms  DoorMotor    msg 208   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9415.182 ms  TripPlanner  job 95    WORKING    part 1 of 3 done (10 ms each), job still running
+  9425.381 ms  TripPlanner  job 95    WORKING    part 2 of 3 done (10 ms each), job still running
+  9435.661 ms  TripPlanner  job 95    WORKING    part 3 of 3 done (10 ms each), job still running
+  9435.685 ms  TripPlanner  job 95    FINISHED   response 35.685 ms, deadline 100 ms: MET
+  9450.015 ms  DoorStatus   job 190   STARTED    released at 9450.000 ms, start delay 0.015 ms
+  9454.541 ms  DoorStatus   msg 209   CREATED    ROUTINE status message, event at 9454.528 ms
+  9454.637 ms  Link         msg 209   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9454.714 ms  DoorStatus   job 190   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  9464.769 ms  Link         msg 209   SENT       10.000 ms transmission finished
+  9464.861 ms  DoorMotor    msg 209   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9500.020 ms  DoorStatus   job 191   STARTED    released at 9500.000 ms, start delay 0.020 ms
+  9504.315 ms  DoorStatus   msg 210   CREATED    ROUTINE status message, event at 9504.302 ms
+  9504.411 ms  Link         msg 210   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9504.487 ms  DoorStatus   job 191   FINISHED   response 4.487 ms, deadline 50 ms: MET
+  9504.561 ms  TripPlanner  job 96    STARTED    released at 9500.000 ms, start delay 4.561 ms
+  9514.542 ms  Link         msg 210   SENT       10.000 ms transmission finished
+  9514.634 ms  DoorMotor    msg 210   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  9515.122 ms  Obstruction  job 20    STARTED    detected at 9515.032 ms, start delay 0.090 ms
+  9515.158 ms  Obstruction  msg 211   CREATED    URGENT stop-door alert, obstruction detected at 9515.032 ms
+  9515.200 ms  Obstruction  job 20    FINISHED   alert queued 0.168 ms after detection (the 30 ms deadline is checked when the door motor acts)
+  9515.293 ms  Link         msg 211   SENDING    URGENT, chosen when waiting: 1 urgent, 0 routine
+  9515.550 ms  TripPlanner  job 96    WORKING    part 1 of 3 done (10 ms each), job still running
+  9525.424 ms  Link         msg 211   SENT       10.000 ms transmission finished
+  9525.510 ms  DoorMotor    msg 211   HANDLED    URGENT, end-to-end 10.478 ms, deadline 30 ms: MET, door action: none (door was not closing)
+  9526.226 ms  TripPlanner  job 96    WORKING    part 2 of 3 done (10 ms each), job still running
+  9536.506 ms  TripPlanner  job 96    WORKING    part 3 of 3 done (10 ms each), job still running
+  9536.530 ms  TripPlanner  job 96    FINISHED   response 36.530 ms, deadline 100 ms: MET
+  9550.018 ms  DoorStatus   job 192   STARTED    released at 9550.000 ms, start delay 0.018 ms
+  9554.493 ms  DoorStatus   msg 212   CREATED    ROUTINE status message, event at 9554.480 ms
+  9554.590 ms  Link         msg 212   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9554.666 ms  DoorStatus   job 192   FINISHED   response 4.666 ms, deadline 50 ms: MET
+  9564.724 ms  Link         msg 212   SENT       10.000 ms transmission finished
+  9564.816 ms  DoorMotor    msg 212   HANDLED    ROUTINE, end-to-end 10.336 ms, deadline 100 ms: MET, door action: status light updated
+  9600.019 ms  DoorStatus   job 193   STARTED    released at 9600.000 ms, start delay 0.019 ms
+  9604.313 ms  DoorStatus   msg 213   CREATED    ROUTINE status message, event at 9604.300 ms
+  9604.410 ms  Link         msg 213   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9604.486 ms  DoorStatus   job 193   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  9604.559 ms  TripPlanner  job 97    STARTED    released at 9600.000 ms, start delay 4.559 ms
+  9614.541 ms  Link         msg 213   SENT       10.000 ms transmission finished
+  9614.633 ms  DoorMotor    msg 213   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9615.262 ms  TripPlanner  job 97    WORKING    part 1 of 3 done (10 ms each), job still running
+  9625.491 ms  TripPlanner  job 97    WORKING    part 2 of 3 done (10 ms each), job still running
+  9635.720 ms  TripPlanner  job 97    WORKING    part 3 of 3 done (10 ms each), job still running
+  9635.744 ms  TripPlanner  job 97    FINISHED   response 35.744 ms, deadline 100 ms: MET
+  9650.015 ms  DoorStatus   job 194   STARTED    released at 9650.000 ms, start delay 0.015 ms
+  9654.541 ms  DoorStatus   msg 214   CREATED    ROUTINE status message, event at 9654.528 ms
+  9654.637 ms  Link         msg 214   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9654.714 ms  DoorStatus   job 194   FINISHED   response 4.714 ms, deadline 50 ms: MET
+  9664.769 ms  Link         msg 214   SENT       10.000 ms transmission finished
+  9664.861 ms  DoorMotor    msg 214   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9700.021 ms  DoorStatus   job 195   STARTED    released at 9700.000 ms, start delay 0.021 ms
+  9704.315 ms  DoorStatus   msg 215   CREATED    ROUTINE status message, event at 9704.302 ms
+  9704.412 ms  Link         msg 215   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9704.488 ms  DoorStatus   job 195   FINISHED   response 4.488 ms, deadline 50 ms: MET
+  9704.561 ms  TripPlanner  job 98    STARTED    released at 9700.000 ms, start delay 4.561 ms
+  9714.543 ms  Link         msg 215   SENT       10.000 ms transmission finished
+  9714.635 ms  DoorMotor    msg 215   HANDLED    ROUTINE, end-to-end 10.333 ms, deadline 100 ms: MET, door action: status light updated
+  9715.233 ms  TripPlanner  job 98    WORKING    part 1 of 3 done (10 ms each), job still running
+  9725.462 ms  TripPlanner  job 98    WORKING    part 2 of 3 done (10 ms each), job still running
+  9735.742 ms  TripPlanner  job 98    WORKING    part 3 of 3 done (10 ms each), job still running
+  9735.766 ms  TripPlanner  job 98    FINISHED   response 35.766 ms, deadline 100 ms: MET
+  9750.015 ms  DoorStatus   job 196   STARTED    released at 9750.000 ms, start delay 0.015 ms
+  9754.490 ms  DoorStatus   msg 216   CREATED    ROUTINE status message, event at 9754.478 ms
+  9754.587 ms  Link         msg 216   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9754.663 ms  DoorStatus   job 196   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  9764.720 ms  Link         msg 216   SENT       10.000 ms transmission finished
+  9764.812 ms  DoorMotor    msg 216   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  9800.019 ms  DoorStatus   job 197   STARTED    released at 9800.000 ms, start delay 0.019 ms
+  9804.313 ms  DoorStatus   msg 217   CREATED    ROUTINE status message, event at 9804.301 ms
+  9804.410 ms  Link         msg 217   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9804.486 ms  DoorStatus   job 197   FINISHED   response 4.486 ms, deadline 50 ms: MET
+  9804.559 ms  TripPlanner  job 99    STARTED    released at 9800.000 ms, start delay 4.559 ms
+  9814.541 ms  Link         msg 217   SENT       10.000 ms transmission finished
+  9814.633 ms  DoorMotor    msg 217   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  9815.223 ms  TripPlanner  job 99    WORKING    part 1 of 3 done (10 ms each), job still running
+  9825.484 ms  TripPlanner  job 99    WORKING    part 2 of 3 done (10 ms each), job still running
+  9835.764 ms  TripPlanner  job 99    WORKING    part 3 of 3 done (10 ms each), job still running
+  9835.788 ms  TripPlanner  job 99    FINISHED   response 35.788 ms, deadline 100 ms: MET
+  9850.016 ms  DoorStatus   job 198   STARTED    released at 9850.000 ms, start delay 0.016 ms
+  9854.542 ms  DoorStatus   msg 218   CREATED    ROUTINE status message, event at 9854.530 ms
+  9854.639 ms  Link         msg 218   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9854.715 ms  DoorStatus   job 198   FINISHED   response 4.715 ms, deadline 50 ms: MET
+  9864.772 ms  Link         msg 218   SENT       10.000 ms transmission finished
+  9864.864 ms  DoorMotor    msg 218   HANDLED    ROUTINE, end-to-end 10.334 ms, deadline 100 ms: MET, door action: status light updated
+  9900.018 ms  DoorStatus   job 199   STARTED    released at 9900.000 ms, start delay 0.018 ms
+  9904.312 ms  DoorStatus   msg 219   CREATED    ROUTINE status message, event at 9904.299 ms
+  9904.408 ms  Link         msg 219   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9904.484 ms  DoorStatus   job 199   FINISHED   response 4.484 ms, deadline 50 ms: MET
+  9904.558 ms  TripPlanner  job 100   STARTED    released at 9900.000 ms, start delay 4.558 ms
+  9914.539 ms  Link         msg 219   SENT       10.000 ms transmission finished
+  9914.631 ms  DoorMotor    msg 219   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+  9915.230 ms  TripPlanner  job 100   WORKING    part 1 of 3 done (10 ms each), job still running
+  9925.459 ms  TripPlanner  job 100   WORKING    part 2 of 3 done (10 ms each), job still running
+  9935.709 ms  TripPlanner  job 100   WORKING    part 3 of 3 done (10 ms each), job still running
+  9935.733 ms  TripPlanner  job 100   FINISHED   response 35.733 ms, deadline 100 ms: MET
+  9950.016 ms  DoorStatus   job 200   STARTED    released at 9950.000 ms, start delay 0.016 ms
+  9954.491 ms  DoorStatus   msg 220   CREATED    ROUTINE status message, event at 9954.478 ms
+  9954.587 ms  Link         msg 220   SENDING    ROUTINE, chosen when waiting: 0 urgent, 1 routine
+  9954.663 ms  DoorStatus   job 200   FINISHED   response 4.663 ms, deadline 50 ms: MET
+  9964.718 ms  Link         msg 220   SENT       10.000 ms transmission finished
+  9964.810 ms  DoorMotor    msg 220   HANDLED    ROUTINE, end-to-end 10.332 ms, deadline 100 ms: MET, door action: status light updated
+
+================ SUMMARY ================
+Test mode 1 (Part 2 normal test) | link rule: URGENT-FIRST | TripPlanner work: 30 ms per job | test length: 10000 ms
+Tasks (response = finish - release; a job not finished by the end counts as a miss):
+  DoorStatus   jobs released: 200  finished: 200  longest response:    4.722 ms  deadline:  50 ms  deadline misses: 0
+  TripPlanner  jobs released: 100  finished: 100  longest response:   36.805 ms  deadline: 100 ms  deadline misses: 0
+  Obstruction  obstructions: 20   longest time from detection to alert queued: 0.173 ms (no deadline of its own)
+Messages (end-to-end = door motor done - event):
+  URGENT       created: 20   handled: 20   longest end-to-end:   10.722 ms  deadline:  30 ms  deadline misses: 0 (0 never handled)
+  ROUTINE      created: 200  handled: 200  longest end-to-end:   10.336 ms  deadline: 100 ms (reported only)  over deadline: 0
+Order the first 64 messages were handled in (U = urgent, R = routine, number = msg number):
+  R1 U2 R3 R4 R5 R6 R7 R8 R9 R10 R11 R12 U13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 U24 R25 R26 R27 R28 R29 R30 R31 R32 R33 R34 U35 R36 R37 R38 R39 R40 R41 R42 R43 R44 R45 U46 R47 R48 R49 R50 R51 R52 R53 R54 R55 R56 U57 R58 R59 R60 R61 R62 R63 R64 
+Log records dropped (must be 0, otherwise the log is incomplete): 0
+=========================================
