@@ -144,4 +144,4 @@ The measured results come from `sketch.ino` in the main folder (929 lines). To r
 
 ## AI use
 
-Generative AI (Claude, Anthropic) helped to write this code. Details are in the AI Use Log submitted with the report.
+Generative AI (Claude, Anthropic) assisted in writing this code and generating this README.md file. Details are in the AI Use Log submitted with the report.
