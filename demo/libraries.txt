@@ -1,2 +1,0 @@
-# Wokwi Library List
-ESP32Servo
